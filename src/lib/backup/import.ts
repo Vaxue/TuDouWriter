@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core"
 import { open } from "@tauri-apps/plugin-dialog"
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
+import { getIOSProjectsDir } from "@/commands/fs"
 import { loadRegistry, upsertProjectInfo } from "@/lib/project-identity"
 import { refreshProjectState } from "@/lib/project-refresh"
 import { useWikiStore } from "@/stores/wiki-store"
 import { normalizePath } from "@/lib/path-utils"
+import { isIOSPlatform } from "@/lib/platform"
 import type {
   ImportParams,
   ImportResult,
@@ -47,6 +49,24 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
   } catch {
     // manifest 读取失败，回退到原行为（直接导入）
     return {}
+  }
+
+  // iOS cannot restore a desktop path into the app container. Keep the
+  // backup's project folder names, but always place the restored projects in
+  // the app's user-visible Documents directory.
+  if (isIOSPlatform()) {
+    if (manifest.length === 0) return {}
+    const iosProjectsDir = (await getIOSProjectsDir()).replace(/[\\/]+$/, "")
+    const overrides: Record<string, string> = {}
+    for (const project of manifest) {
+      const sourcePath = project.path.replace(/[\\/]+$/, "")
+      const sourceFolder = sourcePath.split(/[\\/]/).filter(Boolean).pop()
+      const folderName = (sourceFolder || project.name || project.id)
+        .replace(/[\\/:*?"<>|]/g, "_")
+        .trim() || project.id
+      overrides[project.id] = `${iosProjectsDir}/${folderName}`
+    }
+    return overrides
   }
 
   const inaccessibleProjects = manifest.filter((p) => !p.pathAccessible)
@@ -98,6 +118,7 @@ export async function selectBackupFile(): Promise<string | null> {
   const zipPath = await open({
     filters: [{ name: "ZIP 备份文件", extensions: ["zip"] }],
     multiple: false,
+    fileAccessMode: "copy",
   })
   return typeof zipPath === "string" ? zipPath : null
 }

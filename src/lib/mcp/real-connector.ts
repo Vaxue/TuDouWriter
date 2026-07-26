@@ -55,7 +55,7 @@ export class RealMcpConnector {
       protocolVersion: "2024-11-05",
       capabilities: {},
       clientInfo: {
-        name: "QMaiWrite",
+        name: "TuDouWriter",
         version: "2.2.31",
       },
     })

@@ -9,9 +9,33 @@ import { useBookAnalysisStore } from "@/stores/book-analysis-store"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { clampSidebarWidth } from "@/lib/workspace-layout"
 import { useTranslation } from "react-i18next"
-import { HelpCircle, X } from "lucide-react"
+import { ChevronLeft, HelpCircle, PanelLeft, X } from "lucide-react"
+import { useMobileLayout } from "@/lib/mobile-layout"
+import { MobileBottomNav } from "./mobile-bottom-nav"
 
 const USAGE_GUIDE_PROMPT_DISMISSED_KEY = "qmai-usage-guide-prompt-dismissed"
+const MOBILE_PANEL_VIEWS = new Set([
+  "sources",
+  "graph",
+  "lint",
+  "soul",
+  "skillLibrary",
+  "writingSkillLibrary",
+  "reviewCenter",
+  "bookAnalysis",
+  "storySimulation",
+])
+const MOBILE_PANEL_LABELS: Record<string, string> = {
+  sources: "大纲",
+  graph: "小说图谱",
+  lint: "记忆中心",
+  soul: "灵魂",
+  skillLibrary: "技能库",
+  writingSkillLibrary: "写作技能",
+  reviewCenter: "审查中心",
+  bookAnalysis: "作品库",
+  storySimulation: "故事框架",
+}
 
 interface AppLayoutProps {
   onSwitchProject: () => void
@@ -27,6 +51,9 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
   const removeBookAnalysisTask = useBookAnalysisStore((s) => s.removeTask)
   const [leftWidth, setLeftWidth] = useState(220)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const mobile = useMobileLayout()
+  const mobilePanelView = mobile && MOBILE_PANEL_VIEWS.has(activeView)
   const [usageGuidePromptDismissed, setUsageGuidePromptDismissed] = useState(() => {
     if (typeof localStorage === "undefined") return false
     return localStorage.getItem(USAGE_GUIDE_PROMPT_DISMISSED_KEY) === "1"
@@ -143,10 +170,10 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
     : t("common.close")
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className={`flex h-dvh flex-col bg-background text-foreground ${mobile ? "ios-mobile-shell" : ""}`}>
       {/* 拆书分析后台任务通知 */}
       {latestBookAnalysisTask && (
-        <div className="fixed bottom-3 right-3 z-50 w-80 rounded-lg border bg-background p-3 shadow-lg">
+        <div className="fixed bottom-20 left-3 right-3 z-50 rounded-lg border bg-background p-3 shadow-lg md:bottom-3 md:left-auto md:w-80">
           <button
             type="button"
             onClick={() => {
@@ -215,7 +242,7 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
         </div>
       )}
       {!isSettings && !usageGuidePromptDismissed && (
-        <div className="fixed bottom-4 left-14 z-50 w-56 rounded-lg border border-primary/40 bg-background/95 p-3 shadow-xl backdrop-blur">
+        <div className="fixed bottom-20 left-3 z-50 hidden w-56 rounded-lg border border-primary/40 bg-background/95 p-3 shadow-xl backdrop-blur md:block md:bottom-4 md:left-14">
           <button
             type="button"
             onClick={dismissUsageGuidePrompt}
@@ -247,13 +274,15 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <IconSidebar
-          onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
-          onOpenSidebar={() => setSidebarCollapsed(false)}
-          onSwitchProject={onSwitchProject}
-        />
+        {!mobile && (
+          <IconSidebar
+            onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+            onOpenSidebar={() => setSidebarCollapsed(false)}
+            onSwitchProject={onSwitchProject}
+          />
+        )}
         <div ref={containerRef} className="flex min-w-0 min-h-0 flex-1 overflow-hidden">
-        {!isSettings && !sidebarCollapsed && (
+        {!mobile && !isSettings && !sidebarCollapsed && (
           <>
             <div
               className="flex shrink-0 flex-col overflow-hidden border-r"
@@ -270,13 +299,65 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
             />
           </>
         )}
-        <div className="min-w-0 min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden">
+          {mobilePanelView && (
+            <div className="ios-mobile-context-bar flex min-h-12 shrink-0 items-center justify-between border-b px-4">
+              <div className="min-w-0">
+                <div className="truncate text-[17px] font-semibold">
+                  {MOBILE_PANEL_LABELS[activeView] ?? "当前功能"}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">列表与筛选</div>
+              </div>
+              <button
+                type="button"
+                className="flex min-h-11 items-center gap-2 rounded-[10px] px-3 text-[15px] font-medium text-primary active:bg-primary/10"
+                onClick={() => setMobileSidebarOpen(true)}
+              >
+                <PanelLeft className="h-5 w-5" />
+                列表 / 筛选
+              </button>
+            </div>
+          )}
           <ErrorBoundary>
             <ContentArea />
           </ErrorBoundary>
         </div>
         </div>
       </div>
+      {mobile && (
+        <div className="relative z-20 shrink-0 bg-background">
+          <ActivityPanel />
+          <MobileBottomNav
+            onOpenLibrary={() => setMobileSidebarOpen(true)}
+            onSwitchProject={onSwitchProject}
+          />
+        </div>
+      )}
+      {mobile && mobileSidebarOpen && (
+        <div className="ios-library-overlay fixed inset-0 z-50 bg-black/20" onClick={() => setMobileSidebarOpen(false)}>
+          <aside
+            className="ios-library-screen mobile-safe-top mobile-safe-bottom h-full w-full bg-background"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="ios-navigation-bar flex h-14 items-center justify-between px-2">
+              <button
+                type="button"
+                className="flex h-11 min-w-11 items-center gap-0.5 px-1 text-primary active:opacity-60"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label={t("common.close")}
+              >
+                <ChevronLeft className="h-6 w-6" />
+                <span className="text-[17px]">返回</span>
+              </button>
+              <span className="max-w-[55vw] truncate text-[17px] font-semibold">{project?.name}</span>
+              <div className="h-11 w-14" aria-hidden="true" />
+            </div>
+            <div className="h-[calc(100%-3.5rem)] overflow-hidden">
+              <SidebarPanel onNavigate={() => setMobileSidebarOpen(false)} />
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   )
 }

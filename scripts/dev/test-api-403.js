@@ -81,7 +81,7 @@ async function runTests() {
   await testWithHeaders("测试8: 只有 Authorization + 兼容 headers", {
     "Authorization": `Bearer ${API_KEY}`,
     "Accept": "application/json",
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QMaiWrite"
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TuDouWriter"
   });
 }
 

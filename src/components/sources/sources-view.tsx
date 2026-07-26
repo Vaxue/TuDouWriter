@@ -12,7 +12,7 @@ export function SourcesView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
-      <div className="flex items-center justify-between border-b px-4 py-3">
+      <div className="flex flex-col items-stretch gap-2 border-b px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
         <h2 className="text-sm font-semibold">
           {t(novelMode ? "novel.sources.title" : "sources.title")}
         </h2>

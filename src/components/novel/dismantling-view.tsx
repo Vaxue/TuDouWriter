@@ -334,9 +334,9 @@ export function DismantlingView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
-      <header className="border-b px-5 py-3">
-        <div className="flex items-center gap-2 text-sm text-primary">
-          <BookOpenCheck className="h-4 w-4" />
+      <header className="border-b px-3 py-3 md:px-5">
+        <div className="flex flex-wrap items-start gap-2 text-sm text-primary">
+          <BookOpenCheck className="mt-0.5 h-4 w-4 shrink-0" />
           <span>拆文库 · 独立拆文记忆库</span>
           <span className="text-muted-foreground">
             — 拆文结果独立保存，不会写入小说记忆、章节记忆或大纲记忆。
@@ -344,9 +344,9 @@ export function DismantlingView() {
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_380px] md:overflow-hidden">
         {/* 第三栏：作品详情、自动章节识别与拆文操作 */}
-        <main className="min-h-0 flex flex-col overflow-hidden border-r">
+        <main className="flex min-h-0 flex-col overflow-visible border-b md:overflow-hidden md:border-b-0 md:border-r">
           {!selectedProject ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               请从左侧选择拆文作品
@@ -370,7 +370,7 @@ export function DismantlingView() {
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="min-h-0 flex-1 space-y-4 overflow-visible p-3 md:overflow-y-auto md:p-4">
                 <section className="rounded-lg border bg-card p-3">
                   <div className="mb-2 flex items-center gap-2 text-sm font-medium">
                     <CheckCircle2 className="h-4 w-4 text-primary" />
@@ -422,7 +422,7 @@ export function DismantlingView() {
                 </section>
 
                 <section className="rounded-lg border bg-card">
-                  <div className="flex items-center justify-between border-b px-4 py-2.5">
+                  <div className="flex flex-col items-stretch justify-between gap-3 border-b px-3 py-2.5 sm:flex-row sm:items-center sm:px-4">
                     <div>
                       <div className="text-sm font-medium">拆分章节</div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
@@ -430,7 +430,7 @@ export function DismantlingView() {
                         会按导入内容自动拆分或识别章节结构，请选择本次要拆文的章节范围。
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
                       <div className="flex gap-1">
                         <Button
                           variant="ghost"
@@ -473,7 +473,7 @@ export function DismantlingView() {
                       </label>
                     </div>
                   </div>
-                  <div className="divide-y max-h-[calc(100vh-420px)] min-h-[120px] overflow-y-auto">
+                  <div className="max-h-[45dvh] min-h-[120px] divide-y overflow-y-auto md:max-h-[calc(100vh-420px)]">
                     {selectedProject.chapters.map((chapter) => (
                       <label
                         key={chapter.id}
@@ -526,7 +526,7 @@ export function DismantlingView() {
         </main>
 
         {/* 第四栏：拆文结果 */}
-        <aside className="min-h-0 overflow-y-auto bg-muted/20 p-4">
+        <aside className="min-h-0 overflow-visible bg-muted/20 p-3 md:overflow-y-auto md:p-4">
           {!selectedProject ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               选择作品后，拆文结果将显示在此处。

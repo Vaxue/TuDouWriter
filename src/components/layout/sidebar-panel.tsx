@@ -688,7 +688,7 @@ async function getUniqueWikiPagePath(dir: string, fileName: string): Promise<str
   return `${dir}/${stem}-${Date.now()}${extension}`
 }
 
-export function SidebarPanel() {
+export function SidebarPanel({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { t } = useTranslation()
   const project = useWikiStore((s) => s.project)
   const activeView = useWikiStore((s) => s.activeView)
@@ -1358,8 +1358,8 @@ export function SidebarPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
+    <div className="ios-library-content flex h-full flex-col">
+      <div className="flex min-h-14 shrink-0 items-center justify-between border-b px-4">
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
             <PanelHeaderWithHelp
@@ -1503,6 +1503,7 @@ export function SidebarPanel() {
           onRequestCreate={beginCreate}
           onSendToChat={isChapter ? handleSendChapterToChat : undefined}
           onSendToOutline={!isChapter ? handleSendOutlineToOutlineChat : undefined}
+          onSelectPage={onNavigate}
         />
       </div>
       <div className="border-t px-3 py-2">

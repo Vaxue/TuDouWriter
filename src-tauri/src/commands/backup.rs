@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
@@ -162,6 +162,84 @@ const UI_PREFERENCE_KEYS: &[&str] = &[
     "maxHistoryMessages",
     "lastReadChapter",
 ];
+
+/// iOS 的文档选择器会把选中的文件返回为 `file://` URL，而桌面端通常
+/// 直接返回文件系统路径。统一转换后再交给 std::fs，避免把 `file:///...`
+/// 当成普通路径而误报“备份文件不存在”。
+fn resolve_local_file_path(raw: &str) -> Result<PathBuf, String> {
+    if raw.starts_with("file:") {
+        let url = url::Url::parse(raw).map_err(|error| format!("备份文件地址无效: {error}"))?;
+        return url
+            .to_file_path()
+            .map_err(|_| "备份文件地址不是本地文件".to_string());
+    }
+
+    Ok(PathBuf::from(raw))
+}
+
+fn project_folder_name(project: &ProjectBackupInfo) -> String {
+    let normalized_path = project
+        .path
+        .replace('\\', "/")
+        ;
+    let source_folder = normalized_path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let folder = if source_folder.is_empty() {
+        project.name.as_str()
+    } else {
+        source_folder
+    };
+    let sanitized: String = folder
+        .chars()
+        .map(|character| {
+            if "\\/:*?\"<>|".contains(character) {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect();
+    let sanitized = sanitized.trim();
+    if sanitized.is_empty() {
+        project.id.clone()
+    } else {
+        sanitized.to_string()
+    }
+}
+
+fn remap_json_paths(value: &mut serde_json::Value, path_overrides: &[(String, String)]) {
+    match value {
+        serde_json::Value::Object(object) => {
+            for child in object.values_mut() {
+                remap_json_paths(child, path_overrides);
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                remap_json_paths(item, path_overrides);
+            }
+        }
+        serde_json::Value::String(path) => {
+            for (source, target) in path_overrides {
+                let source = source.trim_end_matches(['/', '\\']);
+                if path == source {
+                    *path = target.clone();
+                    break;
+                }
+                if let Some(suffix) = path.strip_prefix(source) {
+                    if suffix.starts_with('/') || suffix.starts_with('\\') {
+                        *path = format!("{}{}", target, suffix.replace('\\', "/"));
+                        break;
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
 
 fn is_sensitive_key(key: &str) -> bool {
     let normalized: String = key
@@ -582,7 +660,7 @@ pub fn do_export_backup<F: Fn(&BackupProgressPayload)>(
     app_state_path: &Path,
     on_progress: F,
 ) -> Result<ExportResult, String> {
-    let save_path = Path::new(&params.save_path);
+    let save_path = resolve_local_file_path(&params.save_path)?;
     let total_projects = params.projects.len();
 
     on_progress(&BackupProgressPayload {
@@ -593,7 +671,13 @@ pub fn do_export_backup<F: Fn(&BackupProgressPayload)>(
         message: "正在准备导出...".to_string(),
     });
 
-    let file = fs::File::create(save_path).map_err(|e| format!("无法创建备份文件: {e}"))?;
+    if let Some(parent) = save_path.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("无法创建备份目录 {}: {e}", parent.display()))?;
+        }
+    }
+    let file = fs::File::create(&save_path).map_err(|e| format!("无法创建备份文件: {e}"))?;
     let mut zip = ZipWriter::new(file);
 
     let mut file_count: usize = 0;
@@ -890,7 +974,7 @@ pub fn do_export_backup<F: Fn(&BackupProgressPayload)>(
     zip.finish()
         .map_err(|e| format!("完成 zip 写入失败: {e}"))?;
 
-    let total_size = fs::metadata(save_path).map(|m| m.len()).unwrap_or(0);
+    let total_size = fs::metadata(&save_path).map(|m| m.len()).unwrap_or(0);
 
     on_progress(&BackupProgressPayload {
         operation: "export".to_string(),
@@ -917,7 +1001,7 @@ pub fn do_import_backup<F: Fn(&BackupProgressPayload)>(
     app_state_dir: &Path,
     on_progress: F,
 ) -> Result<ImportResult, String> {
-    let zip_path = Path::new(&params.zip_path);
+    let zip_path = resolve_local_file_path(&params.zip_path)?;
     if !zip_path.exists() {
         return Ok(ImportResult {
             success: false,
@@ -938,7 +1022,7 @@ pub fn do_import_backup<F: Fn(&BackupProgressPayload)>(
         message: "正在准备导入...".to_string(),
     });
 
-    let file = fs::File::open(zip_path).map_err(|e| format!("打开备份文件失败: {e}"))?;
+    let file = fs::File::open(&zip_path).map_err(|e| format!("打开备份文件失败: {e}"))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("读取备份文件失败，可能已损坏: {e}"))?;
 
@@ -1010,6 +1094,20 @@ pub fn do_import_backup<F: Fn(&BackupProgressPayload)>(
                     && manifest_contents.credentials);
             let merged_app_state =
                 merge_app_state_file(&app_state_path, app_state_json, replace_app_state)?;
+            let mut merged_app_state = merged_app_state;
+            if cfg!(target_os = "ios") {
+                let path_overrides: Vec<(String, String)> = manifest_projects
+                    .iter()
+                    .filter_map(|project| {
+                        params
+                            .project_path_overrides
+                            .as_ref()
+                            .and_then(|overrides| overrides.get(&project.id))
+                            .map(|target| (project.path.clone(), target.clone()))
+                    })
+                    .collect();
+                remap_json_paths(&mut merged_app_state, &path_overrides);
+            }
             let app_state_str = serde_json::to_string_pretty(&merged_app_state)
                 .map_err(|e| format!("序列化 app-state 失败: {e}"))?;
             fs::write(&app_state_path, app_state_str.as_bytes())
@@ -1055,7 +1153,13 @@ pub fn do_import_backup<F: Fn(&BackupProgressPayload)>(
                                 .find(|m| m.id == p.id)
                                 .map(|m| m.name.clone())
                                 .unwrap_or_else(|| "已恢复项目".to_string());
-                            (p.id.clone(), p.target_path.clone(), name)
+                            let target_path = params
+                                .project_path_overrides
+                                .as_ref()
+                                .and_then(|overrides| overrides.get(&p.id))
+                                .cloned()
+                                .unwrap_or_else(|| p.target_path.clone());
+                            (p.id.clone(), target_path, name)
                         })
                         .collect()
                 })
@@ -1232,9 +1336,40 @@ pub async fn export_backup(
 #[tauri::command]
 pub async fn import_backup(
     app: tauri::AppHandle,
-    params: ImportParams,
+    mut params: ImportParams,
 ) -> Result<ImportResult, String> {
     run_guarded("import_backup", || {
+        #[cfg(target_os = "ios")]
+        {
+            let documents = app
+                .path()
+                .document_dir()
+                .map_err(|error| format!("无法获取 iOS Documents 目录：{error}"))?;
+            let projects_dir = documents.join("TuDouWriter").join("Novels");
+            fs::create_dir_all(&projects_dir)
+                .map_err(|error| format!("无法创建 iOS 项目目录：{error}"))?;
+            let zip_path = resolve_local_file_path(&params.zip_path)?;
+            let manifest = do_read_backup_manifest(&zip_path)?;
+            let overrides = manifest
+                .projects
+                .iter()
+                .map(|project| {
+                    (
+                        project.id.clone(),
+                        projects_dir
+                            .join(project_folder_name(&ProjectBackupInfo {
+                                id: project.id.clone(),
+                                path: project.path.clone(),
+                                name: project.name.clone(),
+                                sections: project.sections.clone(),
+                            }))
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    )
+                })
+                .collect();
+            params.project_path_overrides = Some(overrides);
+        }
         let app_data_dir = app
             .path()
             .app_data_dir()
@@ -1271,8 +1406,8 @@ pub async fn import_backup(
 #[tauri::command]
 pub async fn read_backup_manifest(zip_path: String) -> Result<BackupManifestPreview, String> {
     run_guarded("read_backup_manifest", || {
-        let path = Path::new(&zip_path);
-        do_read_backup_manifest(path)
+        let path = resolve_local_file_path(&zip_path)?;
+        do_read_backup_manifest(&path)
     })
 }
 
@@ -1294,6 +1429,18 @@ mod tests {
         let mut contents = String::new();
         entry.read_to_string(&mut contents).unwrap();
         contents
+    }
+
+    #[test]
+    fn resolves_plain_and_file_url_paths() {
+        assert_eq!(
+            resolve_local_file_path("/tmp/backup.zip").unwrap(),
+            PathBuf::from("/tmp/backup.zip")
+        );
+        assert_eq!(
+            resolve_local_file_path("file:///private/var/mobile/备份%20文件.zip").unwrap(),
+            PathBuf::from("/private/var/mobile/备份 文件.zip")
+        );
     }
 
     #[test]

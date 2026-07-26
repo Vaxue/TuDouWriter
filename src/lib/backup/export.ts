@@ -33,7 +33,7 @@ export async function exportBackup(
 ): Promise<ExportResult> {
   const now = new Date()
   const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`
-  const defaultName = `qmai-backup-${dateStr}.zip`
+  const defaultName = `tudouai-backup-${dateStr}.zip`
 
   const savePath = await save({
     defaultPath: defaultName,

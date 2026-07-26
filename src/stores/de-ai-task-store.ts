@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { normalizePath } from "@/lib/path-utils"
+import { toUserFacingError } from "@/lib/user-facing-error"
 
 export type DeAiTaskStatus = "processing" | "ready" | "confirmed" | "failed" | "cancelled"
 
@@ -139,10 +140,11 @@ export const useDeAiTaskStore = create<DeAiTaskState>((set, get) => ({
   },
 
   failTask: (taskId, error) => {
+    const parsed = toUserFacingError(error, "ai")
     set((state) => ({
       tasks: state.tasks.map((task) =>
         task.id === taskId
-          ? { ...task, status: "failed" as const, error, updatedAt: Date.now() }
+          ? { ...task, status: "failed" as const, error: `${parsed.title}：${parsed.message}`, updatedAt: Date.now() }
           : task
       ),
     }))

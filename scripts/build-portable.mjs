@@ -20,7 +20,7 @@ const releasePdfium = resolve(root, "src-tauri/target/release/pdfium/pdfium.dll"
 const portableDevPdfium = resolve(root, "src-tauri/target/portable-dev/pdfium/pdfium.dll")
 const sourcePdfium = existsSync(portableDevPdfium) ? portableDevPdfium : releasePdfium
 const outDir = resolve(root, "release-portable")
-const outExe = resolve(outDir, isStorySimulationBranch ? "QMaiWrite-剧情推演版.exe" : "QMaiWrite.exe")
+const outExe = resolve(outDir, isStorySimulationBranch ? "TuDouWriter-剧情推演版.exe" : "TuDouWriter.exe")
 const outPdfium = resolve(outDir, "pdfium/pdfium.dll")
 const outSkillDir = resolve(outDir, "skills")
 const manifest = resolve(outDir, "version-info.json")
@@ -52,7 +52,7 @@ mkdirSync(outDir, { recursive: true })
 // 复制 exe，处理被占用的情况
 try {
   if (existsSync(outExe)) {
-    const backupExe = resolve(outDir, "QMaiWrite-old.exe")
+    const backupExe = resolve(outDir, "TuDouWriter-old.exe")
     try {
       if (existsSync(backupExe)) {
         rmSync(backupExe, { force: true })
@@ -84,7 +84,7 @@ if (existsSync(sourceSkillDir)) {
 
 const exeStat = statSync(outExe)
 writeFileSync(manifest, JSON.stringify({
-  productName: isStorySimulationBranch ? "青幕AI写作（剧情推演版）" : "青幕AI写作",
+  productName: isStorySimulationBranch ? "TuDouWriter（剧情推演版）" : "TuDouWriter",
   version: pkg.version,
   builtAt: new Date().toISOString(),
   sourceExe,

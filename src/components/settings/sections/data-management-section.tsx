@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { exportBackup } from "@/lib/backup/export"
 import { importBackup, readBackupManifest, selectBackupFile } from "@/lib/backup/import"
 import { loadRegistry } from "@/lib/project-identity"
+import { normalizePath } from "@/lib/path-utils"
 import { BackupExportDialog } from "./backup-export-dialog"
 import type {
   BackupExportOptions,
@@ -23,6 +24,7 @@ import type {
   ProjectManifestEntry,
   ProjectRestoreInfo,
 } from "@/lib/backup/types"
+import { formatUserFacingError } from "@/lib/user-facing-error"
 
 export function DataManagementSection() {
   const { t } = useTranslation()
@@ -49,11 +51,16 @@ export function DataManagementSection() {
     setIsLoadingExportOptions(true)
     try {
       const registry = await loadRegistry()
-      setExportProjects(Object.values(registry).map((project) => ({
-        id: project.id,
-        name: project.name,
-        path: project.path,
-      })))
+      // 历史版本可能用不同 id 重复登记同一个项目；备份按真实路径只导出一次。
+      const uniqueProjects = new Map<string, ProjectBackupInfo>()
+      for (const project of Object.values(registry)) {
+        const path = normalizePath(project.path)
+        const key = path.toLowerCase()
+        if (!uniqueProjects.has(key)) {
+          uniqueProjects.set(key, { id: project.id, name: project.name, path })
+        }
+      }
+      setExportProjects([...uniqueProjects.values()])
       setShowExportSelect(true)
     } catch (err) {
       setExportResult({
@@ -61,7 +68,7 @@ export function DataManagementSection() {
         warnings: [],
         fileCount: 0,
         totalSize: 0,
-        error: `读取项目列表失败：${String(err)}`,
+        error: formatUserFacingError(err, "file"),
       })
     } finally {
       setIsLoadingExportOptions(false)
@@ -82,7 +89,7 @@ export function DataManagementSection() {
         warnings: [],
         fileCount: 0,
         totalSize: 0,
-        error: String(err),
+        error: formatUserFacingError(err, "backup"),
       })
     } finally {
       setIsExporting(false)
@@ -113,14 +120,14 @@ export function DataManagementSection() {
         setSelectedProjectIds(new Set(manifest.projects.map((p) => p.id)))
         setPendingZipPath(zipPath)
         setShowProjectSelect(true)
-      } catch {
+      } catch (err) {
         setImportResult({
           success: false,
           appState: null,
           localStorageData: null,
           projects: [],
           warnings: [],
-          error: "读取备份文件失败，文件可能已损坏",
+          error: formatUserFacingError(err, "backup"),
         })
       }
       return
@@ -139,7 +146,7 @@ export function DataManagementSection() {
         localStorageData: null,
         projects: [],
         warnings: [],
-        error: String(err),
+        error: formatUserFacingError(err, "backup"),
       })
     } finally {
       setIsImporting(false)
@@ -167,7 +174,7 @@ export function DataManagementSection() {
         localStorageData: null,
         projects: [],
         warnings: [],
-        error: String(err),
+        error: formatUserFacingError(err, "backup"),
       })
     } finally {
       setIsImporting(false)

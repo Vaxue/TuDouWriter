@@ -6,6 +6,13 @@ export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
 
+export function isIOSPlatform(): boolean {
+  if (typeof navigator === "undefined") return false
+  const classicIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  const touchCapableIPad = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1
+  return classicIOS || touchCapableIPad
+}
+
 export function supportsDirectoryPicker(): boolean {
   return typeof window !== "undefined" && typeof (window as DirectoryPickerWindow).showDirectoryPicker === "function"
 }

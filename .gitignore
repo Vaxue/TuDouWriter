@@ -65,7 +65,7 @@ jueseyizhixing分支说明.md
 xinjiangongzuohuihua.md
 diff_chapter.txt
 qmai-backup-*.zip
-QMaiWrite_*.zip
+TuDouWriter_*.zip
 
 # === 第三方工具/临时目录 ===
 .reasonix/
@@ -89,6 +89,8 @@ De-AI-Prompt-Enhancer-Writer-Booster-SKILL-main.zip
 /.zed/
 
 # === 杂项 ===
+**/.DS_Store
+/TuDouWriter-main/
 /1.txt
 /nul
 /xiufuzonghebug-分支说明.md

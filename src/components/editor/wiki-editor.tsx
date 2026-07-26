@@ -282,6 +282,24 @@ const WritingTextarea = forwardRef<WritingTextareaHandle, WritingTextareaProps>(
       };
     }, [selection, onSelectionAction, refreshSelection]);
 
+    useEffect(() => {
+      if (!onSelectionAction) return;
+      let timer: number | undefined;
+      const handleSelectionChange = () => {
+        const textarea = textareaRef.current;
+        if (!textarea) return;
+        // iOS 选区菜单出现时 activeElement 偶尔会短暂变成 body，仍要读取 textarea 选区。
+        if (document.activeElement !== textarea && textarea.selectionStart === textarea.selectionEnd) return;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(refreshSelection, 60);
+      };
+      document.addEventListener("selectionchange", handleSelectionChange);
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener("selectionchange", handleSelectionChange);
+      };
+    }, [onSelectionAction, refreshSelection]);
+
     const triggerSelectionAction = useCallback(
       (action: ChapterSelectionAction) => {
         if (!selection || !onSelectionAction) return;
@@ -441,7 +459,7 @@ const WritingTextarea = forwardRef<WritingTextareaHandle, WritingTextareaProps>(
         {selection && toolbarPosition && onSelectionAction ? (
           <div
             data-selection-toolbar="true"
-            className="fixed z-30 flex items-center gap-1 rounded-full border border-border/80 bg-background/95 px-2 py-1 shadow-lg backdrop-blur"
+            className="mobile-selection-toolbar fixed z-30 flex items-center gap-1 rounded-full border border-border/80 bg-background/95 px-2 py-1 shadow-lg backdrop-blur"
             style={{
               top: toolbarPosition.top,
               left: toolbarPosition.left,
@@ -463,6 +481,14 @@ const WritingTextarea = forwardRef<WritingTextareaHandle, WritingTextareaProps>(
               onClick={() => triggerSelectionAction("de-ai")}
             >
               去AI味
+            </button>
+            <button
+              type="button"
+              className="rounded-full px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => triggerSelectionAction("rewrite")}
+            >
+              AI改写
             </button>
           </div>
         ) : null}
@@ -487,6 +513,8 @@ const WritingTextarea = forwardRef<WritingTextareaHandle, WritingTextareaProps>(
             }}
             onSelect={refreshSelection}
             onMouseUp={refreshSelection}
+            onTouchEnd={() => window.setTimeout(refreshSelection, 120)}
+            onPointerUp={() => window.setTimeout(refreshSelection, 120)}
             onKeyUp={refreshSelection}
             onBlur={() => {
               window.setTimeout(() => {
@@ -497,7 +525,7 @@ const WritingTextarea = forwardRef<WritingTextareaHandle, WritingTextareaProps>(
                 }
                 setSelection(null);
                 setToolbarPosition(null);
-              }, 0);
+              }, 280);
             }}
             onKeyDown={(e) => {
               if (e.key !== "Enter") return;
@@ -687,7 +715,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
         )}
 
         {effectiveMode === "read" ? (
-          <div className="px-6 py-6">
+          <div className="px-3 py-4 md:px-6 md:py-6">
             {!immersiveWriting && frontmatter && (
               <FrontmatterPanel data={frontmatter} />
             )}
@@ -717,7 +745,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
                 background: oklch(0.65 0 0);
               }
             `}</style>
-            <div className="mx-auto w-full max-w-4xl flex-col px-8 py-10">
+            <div className="mx-auto w-full max-w-4xl flex-col px-4 py-5 md:px-8 md:py-10">
               <WritingTextarea
                 ref={writingTextareaRef}
                 content={body}
@@ -731,7 +759,7 @@ export const WikiEditor = forwardRef<WikiEditorHandle, WikiEditorProps>(
           </div>
         ) : (
           <MilkdownProvider>
-            <div className="prose prose-invert min-w-0 max-w-none overflow-hidden p-6">
+            <div className="prose prose-invert min-w-0 max-w-none overflow-hidden p-3 md:p-6">
               {!immersiveWriting && frontmatter && (
                 <FrontmatterPanel data={frontmatter} />
               )}

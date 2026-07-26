@@ -9,7 +9,7 @@ import { LLM_PRESETS, type LlmPreset } from "../llm-presets"
 import { ContextSizeSelector } from "../context-size-selector"
 import { resolveConfig } from "../preset-resolver"
 import { normalizeEndpoint } from "@/lib/endpoint-normalizer"
-import { isTauri } from "@/lib/platform"
+import { isIOSPlatform, isTauri } from "@/lib/platform"
 import { AZURE_OPENAI_API_VERSION } from "@/lib/azure-openai"
 import { testLlmConnection, testLlmFunction, type ProviderTestResult } from "@/lib/connection-tests"
 import { fetchLlmModelList } from "@/lib/settings-model-list"
@@ -26,6 +26,7 @@ export function LlmProviderSection() {
   const setActivePresetId = useWikiStore((s) => s.setActivePresetId)
   const setLlmConfig = useWikiStore((s) => s.setLlmConfig)
   const llmConfig = useWikiStore((s) => s.llmConfig)
+  const ios = isIOSPlatform()
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const [savedId, setSavedId] = useState<string | null>(null)
@@ -93,7 +94,15 @@ export function LlmProviderSection() {
 
       {/* Built-in Presets - 内置预设，过滤掉通用的"自定义模型"预设 */}
       <div className="space-y-2">
-        {LLM_PRESETS.filter((p) => p.id !== "custom").map((preset) => {
+        {LLM_PRESETS.filter((p) => {
+          if (p.id === "custom") return false
+          // These providers require spawning a desktop CLI process and are not
+          // available inside an iOS app sandbox.
+          if (ios && (p.provider === "claude-code" || p.provider === "codex-cli" || p.provider === "cursor-cli")) {
+            return false
+          }
+          return true
+        }).map((preset) => {
           const ov = providerConfigs[preset.id]
           return (
             <PresetRow

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import {
   ChevronUp, ChevronDown, Loader2, CheckCircle2, AlertCircle,
   FileText, Users, Lightbulb, BookOpen, GitMerge, BarChart3, HelpCircle, Layout,
@@ -16,6 +16,8 @@ import {
   type FileChangeTask,
 } from "@/commands/file-sync"
 import { useTranslation } from "react-i18next"
+import { useImportProgressStore } from "@/stores/import-progress-store"
+import { selectProjectDeAiTasks, useDeAiTaskStore } from "@/stores/de-ai-task-store"
 
 const FILE_TYPE_ICONS: Record<string, typeof FileText> = {
   sources: BookOpen,
@@ -56,6 +58,12 @@ export function ActivityPanel() {
   const fileSyncError = useFileSyncStore((s) => s.lastError)
   const [expanded, setExpanded] = useState(false)
   const [queueTasks, setQueueTasks] = useState<IngestTask[]>([])
+  const importTasks = useImportProgressStore((s) => s.tasks)
+  const allDeAiTasks = useDeAiTaskStore((s) => s.tasks)
+  const deAiTasks = useMemo(
+    () => selectProjectDeAiTasks(allDeAiTasks, project?.path),
+    [allDeAiTasks, project?.path],
+  )
   const prevRunningRef = useRef(0)
 
   const runningCount = items.filter((i) => i.status === "running").length
@@ -72,6 +80,9 @@ export function ActivityPanel() {
   const queueSummary = getQueueSummary()
   const hasQueue = queueSummary.total > 0
   const hasFileSync = fileSyncTasks.length > 0 || Boolean(fileSyncError)
+  const visibleImportTasks = importTasks.filter((task) => normalizePath(task.projectPath) === normalizePath(project?.path ?? "") && task.status !== "done")
+  const visibleDeAiTasks = deAiTasks.filter((task) => task.status === "processing" || task.status === "failed" || task.status === "ready")
+  const hasUnifiedTasks = visibleImportTasks.length > 0 || visibleDeAiTasks.length > 0
   const fileSyncPending = fileSyncTasks.filter((t) => t.status === "pending").length
   const fileSyncProcessing = fileSyncTasks.filter((t) => t.status === "processing").length
   const fileSyncFailed = fileSyncTasks.filter((t) => t.status === "failed").length
@@ -137,19 +148,25 @@ export function ActivityPanel() {
     if (runningCount > 0 && prevRunningRef.current === 0) {
       setExpanded(true)
     }
-    if ((hasQueue || hasFileSync) && !expanded) {
+    if ((hasQueue || hasFileSync || hasUnifiedTasks) && !expanded) {
       setExpanded(true)
     }
     prevRunningRef.current = runningCount
-  }, [runningCount, hasQueue, hasFileSync, expanded])
+  }, [runningCount, hasQueue, hasFileSync, hasUnifiedTasks, expanded])
 
-  if (!hasItems && !hasQueue && !hasFileSync) return null
+  if (!hasItems && !hasQueue && !hasFileSync && !hasUnifiedTasks) return null
 
   const latestItem = items[0]
 
   // Build status text
   let statusText = ""
-  if (queueSummary.processing > 0 || queueSummary.pending > 0) {
+  const runningUnifiedTask = visibleDeAiTasks.find((task) => task.status === "processing") ?? visibleImportTasks.find((task) => task.status === "running")
+  const failedUnifiedTask = visibleDeAiTasks.find((task) => task.status === "failed") ?? visibleImportTasks.find((task) => task.status === "error")
+  if (runningUnifiedTask) {
+    statusText = "AI 任务正在处理"
+  } else if (failedUnifiedTask) {
+    statusText = "任务失败，点此查看原因"
+  } else if (queueSummary.processing > 0 || queueSummary.pending > 0) {
     const done = queueSummary.total - queueSummary.pending - queueSummary.processing
     statusText = t("activity.queueStatus", { done, total: queueSummary.total })
     if (queueSummary.failed > 0) statusText += t("activity.failedSuffix", { count: queueSummary.failed })
@@ -167,10 +184,10 @@ export function ActivityPanel() {
     statusText = t("activity.done", { title: latestItem?.title ?? t("activity.allTasksDone") })
   }
 
-  const isActive = runningCount > 0 || queueSummary.processing > 0 || queueSummary.pending > 0 || fileSyncProcessing > 0 || fileSyncPending > 0
+  const isActive = Boolean(runningUnifiedTask) || runningCount > 0 || queueSummary.processing > 0 || queueSummary.pending > 0 || fileSyncProcessing > 0 || fileSyncPending > 0
 
   return (
-    <div className="border-t bg-muted/30">
+    <div className="ios-activity-panel border-t bg-muted/30">
       <button
         onClick={() => setExpanded(!expanded)}
         className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent/50"
@@ -192,6 +209,20 @@ export function ActivityPanel() {
 
       {expanded && (
         <div className="max-h-64 overflow-y-auto border-t">
+          {visibleDeAiTasks.map((task) => (
+            <div key={task.id} className="flex items-start gap-2 border-b px-3 py-2 text-xs">
+              {task.status === "processing" ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary" /> : task.status === "failed" ? <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" /> : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />}
+              <div className="min-w-0 flex-1"><div className="font-medium">{task.chapterTitle} · 去 AI 味</div><div className={task.status === "failed" ? "mt-0.5 text-destructive" : "mt-0.5 text-muted-foreground"}>{task.status === "processing" ? "模型正在生成正文" : task.status === "ready" ? "生成完成，等待确认" : task.error}</div></div>
+              {task.status === "processing" ? <button type="button" onClick={() => useDeAiTaskStore.getState().cancelTask(task.id)} className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label="取消任务"><X className="h-3.5 w-3.5" /></button> : null}
+            </div>
+          ))}
+          {visibleImportTasks.map((task) => (
+            <div key={task.id} className="flex items-start gap-2 border-b px-3 py-2 text-xs">
+              {task.status === "running" ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary" /> : <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />}
+              <div className="min-w-0 flex-1"><div className="font-medium">{task.currentTitle || "内容导入"}</div><div className={task.status === "error" ? "mt-0.5 text-destructive" : "mt-0.5 text-muted-foreground"}>{task.status === "running" ? `${task.message ?? "正在处理"} ${task.completed}/${task.total}` : task.error ?? task.message}</div></div>
+              {task.status === "running" ? <button type="button" onClick={() => useImportProgressStore.getState().cancelTask(task.id)} className="rounded p-1 text-muted-foreground hover:text-destructive" aria-label="取消任务"><X className="h-3.5 w-3.5" /></button> : null}
+            </div>
+          ))}
           {hasFileSync && (
             <div className="border-b border-border/50 px-3 py-1.5">
               <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">

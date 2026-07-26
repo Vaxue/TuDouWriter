@@ -96,8 +96,8 @@ function SnapshotCard({
     : (card.chapterTitle || t("novel.memoryCenter.snapshots.chapter", { chapter: card.chapterNumber }))
   return (
     <div className="rounded-md border p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0">
           <div className="text-sm font-semibold">
             {title}
           </div>
@@ -107,7 +107,7 @@ function SnapshotCard({
               : t("novel.memoryCenter.snapshots.unsynced")}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="grid shrink-0 grid-cols-3 gap-1 sm:flex sm:items-center">
           <Button
             id={buttonId}
             variant="outline"
@@ -442,7 +442,7 @@ export function MemoryCenterView() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b px-4 py-3">
+      <div className="flex items-start justify-between gap-3 border-b px-3 py-3 md:px-4">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold">
             {detailView?.title ?? t("novel.memoryCenter.title")}
@@ -469,7 +469,7 @@ export function MemoryCenterView() {
         )}
       </div>
 
-      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3 md:px-4 md:py-4">
         {error ? (
           <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}

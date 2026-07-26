@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import { ChevronDown, ChevronRight, FileText, FilePlus, Folder, FolderInput, FolderPlus, MessageCircle, Pencil, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronRight, FileText, FilePlus, Folder, FolderInput, FolderPlus, MessageCircle, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import type { FileNode } from "@/types/wiki"
 
 interface OutlineFileTreeProps {
@@ -78,7 +78,7 @@ function OutlineContextMenu({
 }) {
   return createPortal(
     <div
-      className="fixed z-50 w-44 rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+      className="mobile-action-menu fixed z-50 w-44 rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-md"
       data-testid="outline-file-context-menu"
       data-outline-context-menu="true"
       style={{ left: menu.x, top: menu.y }}
@@ -140,7 +140,7 @@ function OutlineContextMenu({
             </button>
             {moveMenuOpen ? (
               <div
-                className="absolute left-full top-0 z-50 flex max-h-44 w-44 flex-col gap-1 overflow-y-auto rounded-md border bg-popover p-1 shadow-md"
+                className="mobile-action-submenu absolute left-full top-0 z-50 flex max-h-44 w-44 flex-col gap-1 overflow-y-auto rounded-md border bg-popover p-1 shadow-md"
                 data-testid="outline-move-submenu"
               >
                 {folders.map((folder) => (
@@ -245,6 +245,7 @@ function TreeNode({
     const isRenaming = renaming?.sourcePath === node.path
     return (
       <div>
+        <div className="flex min-w-0 items-center gap-1">
         <button
           type="button"
           className={`flex w-full min-w-0 items-center gap-1 rounded px-1 py-1 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground ${
@@ -296,6 +297,19 @@ function TreeNode({
             <span className="truncate">{node.name}</span>
           )}
         </button>
+        <button
+          type="button"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:h-9 md:w-9"
+          aria-label={`${node.name} 操作`}
+          title={`${node.name} 操作`}
+          onClick={(event) => {
+            event.stopPropagation()
+            onOpenFolderContextMenu(node.path, node.name, event.clientX, event.clientY)
+          }}
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+        </div>
         {contextMenuOpen ? (
           <OutlineContextMenu
             menu={contextMenu}
@@ -395,6 +409,18 @@ function TreeNode({
         ) : (
           <span className="truncate">{node.name}</span>
         )}
+      </button>
+      <button
+        type="button"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:h-9 md:w-9"
+        aria-label={`${node.name} 操作`}
+        title={`${node.name} 操作`}
+        onClick={(event) => {
+          event.stopPropagation()
+          onOpenContextMenu(node.path, node.name, event.clientX, event.clientY)
+        }}
+      >
+        <MoreHorizontal className="h-4 w-4" />
       </button>
       {contextMenuOpen ? (
         <OutlineContextMenu
@@ -546,7 +572,7 @@ export function OutlineFileTree({
       {showHeader ? (
           <div className="shrink-0 border-b px-2 py-2">
           <div className="text-xs font-semibold text-foreground">大纲文件树</div>
-          <div className="mt-0.5 text-[11px] text-muted-foreground">右键文件可重命名、移动或发送到AI大纲会话</div>
+          <div className="mt-0.5 text-[11px] text-muted-foreground">管理、移动并发送大纲文档</div>
         </div>
       ) : null}
 

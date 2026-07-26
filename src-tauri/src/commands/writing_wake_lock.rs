@@ -54,15 +54,23 @@ impl<T> WakeLockRegistry<T> {
     }
 }
 
+#[cfg(not(target_os = "ios"))]
 fn create_system_wake_lock() -> keepawake::Result<keepawake::KeepAwake> {
     keepawake::Builder::default()
         .display(true)
         .idle(true)
         .sleep(false)
-        .reason("QMaiWrite 正在生成小说正文")
-        .app_name("QMaiWrite")
+        .reason("TuDouWriter 正在生成小说正文")
+        .app_name("TuDouWriter")
         .app_reverse_domain("com.qingmuai.writer")
         .create()
+}
+
+#[cfg(target_os = "ios")]
+fn create_system_wake_lock() -> Result<(), String> {
+    // iOS controls app suspension through its own lifecycle and does not
+    // expose the desktop keepawake assertion used by this command.
+    Ok(())
 }
 
 fn run_worker(receiver: mpsc::Receiver<WorkerCommand>) {

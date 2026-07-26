@@ -201,7 +201,15 @@ export async function streamChat(
   try {
     const buildRequestInit = (nextMessages: import("./llm-providers").ChatMessage[]): RequestInit => ({
       method: "POST",
-      headers: providerConfig.headers,
+      headers: {
+        ...providerConfig.headers,
+        // SSE is already incremental and gains little from compression.
+        // More importantly, some iOS plugin-http/reqwest combinations
+        // successfully deliver the complete stream but fail while decoding
+        // the gzip/br trailer, surfacing `error decoding response body` only
+        // after the generated chapter is already present.
+        "Accept-Encoding": "identity",
+      },
       body: JSON.stringify(providerConfig.buildBody(nextMessages, requestOverrides)),
       signal: combinedSignal,
     })
@@ -370,6 +378,7 @@ export async function streamChat(
     // detector.ts.
     let contentCharsEmitted = 0
     let reasoningCharsObserved = 0
+    let sawDoneMarker = false
     const recordToken = (text: string) => {
       contentCharsEmitted += text.length
       onToken(text)
@@ -388,6 +397,7 @@ export async function streamChat(
         if (done) {
           if (lineBuffer.trim()) {
             const trimmed = lineBuffer.trim()
+            if (trimmed === "data: [DONE]") sawDoneMarker = true
             recordUsage(trimmed)
             const toolDelta = parseToolCallDeltaFromLine(trimmed)
             if (toolDelta) {
@@ -408,6 +418,7 @@ export async function streamChat(
         for (const line of lines) {
           const trimmed = line.trim()
           if (!trimmed) continue
+          if (trimmed === "data: [DONE]") sawDoneMarker = true
           recordUsage(trimmed)
           const toolDelta = parseToolCallDeltaFromLine(trimmed)
           if (toolDelta) {
@@ -447,6 +458,18 @@ export async function streamChat(
       onDone()
     } catch (err) {
       if (err instanceof Error && (err.name === "AbortError" || (signal?.aborted))) {
+        onDone()
+        return
+      }
+      const streamErrorMessage = err instanceof Error ? err.message : String(err ?? "")
+      if (
+        /error decoding response body/i.test(streamErrorMessage) &&
+        (sawDoneMarker || contentCharsEmitted > 0 || reasoningCharsObserved > 0)
+      ) {
+        // iOS can throw while validating the compressed response trailer
+        // after all useful SSE data has already been delivered. Do not turn
+        // a completed novel generation into a visible failure.
+        if (streamUsage) callbacks.onUsage?.(streamUsage)
         onDone()
         return
       }

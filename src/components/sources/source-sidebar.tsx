@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
-import { Plus, FileText, Trash2, Folder, ChevronRight, ChevronDown, BookOpen, Check, Loader2 } from "lucide-react"
+import { Plus, FileText, Trash2, Folder, ChevronRight, ChevronDown, BookOpen, Check, Loader2, MoreHorizontal } from "lucide-react"
 import { isTauri } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -288,9 +288,11 @@ export function SourceSidebar({
     event.preventDefault()
     event.stopPropagation()
     const rect = containerRef.current?.getBoundingClientRect()
+    const rawX = rect ? event.clientX - rect.left : event.clientX
+    const rawY = rect ? event.clientY - rect.top : event.clientY
     setCreateMenu({
-      x: rect ? event.clientX - rect.left : event.clientX,
-      y: rect ? event.clientY - rect.top : event.clientY,
+      x: Math.min(Math.max(8, rawX), Math.max(8, (rect?.width ?? 240) - 176)),
+      y: Math.max(8, rawY),
     })
     setImportMenuOpen(false)
   }, [])
@@ -397,6 +399,16 @@ export function SourceSidebar({
                 />
               </button>
             </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={(event) => openCreateMenu(event)}
+              className="h-8 px-2 text-xs"
+              title="新建大纲或文件夹"
+            >
+              <Plus className="mr-1 h-3.5 w-3.5" />
+              新建
+            </Button>
             <div ref={importMenuRef} className="relative" data-source-interactive="true">
               <Button
                 size="sm"
@@ -469,7 +481,7 @@ export function SourceSidebar({
         </ScrollArea>
         {createMenu ? (
           <div
-            className="absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
+            className="mobile-action-menu absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
             style={{ left: createMenu.x, top: createMenu.y }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
@@ -501,7 +513,7 @@ export function SourceSidebar({
         ) : null}
         {fileMenu ? (
           <div
-            className="absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
+            className="mobile-action-menu absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
             style={{ left: fileMenu.x, top: fileMenu.y }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
@@ -743,12 +755,22 @@ function SourceTree({
             <Button
               variant="ghost"
               size="icon"
-              className={`h-7 w-7 shrink-0 ${isExtracted ? "text-emerald-600 hover:text-emerald-700" : ""}`}
+              className={`h-10 w-10 shrink-0 md:h-7 md:w-7 ${isExtracted ? "text-emerald-600 hover:text-emerald-700" : ""}`}
               title={t("novel.outlineGenerator.ingest")}
               disabled={isExtracting}
               onClick={() => onIngest(node)}
             >
               {isExtracting ? <Loader2 className="h-4 w-4 animate-spin" /> : isExtracted ? <Check className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground md:h-7 md:w-7"
+              title={`${node.name} 操作`}
+              aria-label={`${node.name} 操作`}
+              onClick={(event) => onOpenFileMenu(event, node)}
+            >
+              <MoreHorizontal className="h-4 w-4" />
             </Button>
             <DeleteButton
               isPending={isPendingDelete}
@@ -796,7 +818,7 @@ function DeleteButton({
     <Button
       variant="ghost"
       size="icon"
-      className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+      className="h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive md:h-7 md:w-7"
       title={hint}
       onClick={onClick}
     >

@@ -6,7 +6,7 @@ from PIL import Image
 import time
 import sys
 
-TARGET_TITLES = ['青幕AI写作', 'qingmuai', 'qmai', 'com.qingmuai', 'AI 小说创作工作台', 'AI Novel Production Engine', 'Novel Production Engine']
+TARGET_TITLES = ['TuDouWriter', 'qingmuai', 'qmai', 'com.qingmuai', 'AI 小说创作工作台', 'AI Novel Production Engine', 'Novel Production Engine']
 
 def find_main_window():
     candidates = []

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { normalizePath } from "@/lib/path-utils"
+import { formatUserFacingError } from "@/lib/user-facing-error"
 
 export type ImportProgressKind = "chapter" | "outline" | "outline_generation" | "outline_refinement"
 export type ImportProgressStatus = "running" | "done" | "cancelled" | "error"
@@ -89,7 +90,10 @@ export const useImportProgressStore = create<ImportProgressState>((set, get) => 
   },
   finishTask: (taskId, status, patch = {}) => {
     const task = get().tasks.find((item) => item.id === taskId)
-    get().updateTask(taskId, { ...patch, status, cancelling: false })
+    const normalizedPatch = status === "error" && patch.error
+      ? { ...patch, error: formatUserFacingError(patch.error) }
+      : patch
+    get().updateTask(taskId, { ...normalizedPatch, status, cancelling: false })
     if (task?.kind === "outline" || task?.kind === "outline_generation" || task?.kind === "outline_refinement") {
       void import("@/lib/novel/outline-generation").then(({ reconcileStaleOutlineIngestTasks }) => {
         reconcileStaleOutlineIngestTasks(task.projectPath)

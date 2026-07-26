@@ -76,14 +76,14 @@ export function BookAnalysisModuleView(props: BookAnalysisModuleViewProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="tablist" aria-label="拆书分析模块" className="flex shrink-0 border-b bg-background px-5">
+      <div role="tablist" aria-label="拆书分析模块" className="flex shrink-0 overflow-x-auto border-b bg-background px-2 md:px-5">
         {TABS.map((tab) => (
-          <button key={tab.id} role="tab" aria-selected={active === tab.id} onClick={() => setActive(tab.id)} className={`border-b-2 px-3 py-3 text-sm ${active === tab.id ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>
+          <button key={tab.id} role="tab" aria-selected={active === tab.id} onClick={() => setActive(tab.id)} className={`shrink-0 border-b-2 px-3 py-3 text-sm ${active === tab.id ? "border-primary font-medium" : "border-transparent text-muted-foreground"}`}>
             {tab.label}
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 md:p-5">
         {props.task && ["queued", "running", "paused", "failed"].includes(props.task.status) && (
           <section className={`mb-4 rounded-md border p-3 ${props.task.status === "failed" ? "border-destructive/40 bg-destructive/5" : "border-primary/30 bg-primary/5"}`}>
             {currentSkill ? (

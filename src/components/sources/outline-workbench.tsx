@@ -3,6 +3,7 @@ import { OutlineChatPanel } from "@/components/sources/outline-chat-panel"
 import { useOutlineGenerationStore } from "@/stores/outline-generation-store"
 import { useWikiStore } from "@/stores/wiki-store"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useMobileLayout } from "@/lib/mobile-layout"
 
 const OUTLINE_CHAT_WIDTH_KEY = "qmai-outline-chat-right-width"
 const OUTLINE_CHAT_MIN_WIDTH = 320
@@ -16,6 +17,7 @@ function getInitialOutlineChatWidth(): string | number {
 export function OutlineWorkbench() {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const project = useWikiStore((s) => s.project)
+  const mobile = useMobileLayout()
   const outlineChatOpen = useOutlineGenerationStore((s) => s.panelOpen)
   const setOutlineChatOpen = useOutlineGenerationStore((s) => s.setPanelOpen)
   const [outlineChatWidth, setOutlineChatWidth] = useState<string | number>(() => getInitialOutlineChatWidth())
@@ -71,6 +73,14 @@ export function OutlineWorkbench() {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
         请先打开项目
+      </div>
+    )
+  }
+
+  if (mobile && outlineChatOpen) {
+    return (
+      <div className="h-full min-h-0 overflow-hidden bg-background">
+        <OutlineChatPanel onClose={() => setOutlineChatOpen(false)} />
       </div>
     )
   }

@@ -15,6 +15,7 @@ import {
   FileText,
   Download,
   Brain,
+  ChevronDown,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
@@ -22,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { PanelHeaderWithHelp } from "@/components/layout/panel-header-with-help"
 import { useWikiStore } from "@/stores/wiki-store"
 import { isTauri } from "@/lib/platform"
+import { useMobileLayout } from "@/lib/mobile-layout"
 import { useChatStore } from "@/stores/chat-store"
 import { loadSourceWatchConfig, saveLanguage, loadNovelConfig, loadRerankConfig } from "@/lib/project-store"
 import type { SettingsDraft, DraftSetter } from "./settings-types"
@@ -185,6 +187,7 @@ function initialDraft(
 
 export function SettingsView() {
   const { t } = useTranslation()
+  const mobile = useMobileLayout()
   const project = useWikiStore((s) => s.project)
   const activeSettingsCategory = useWikiStore((s) => s.activeSettingsCategory)
   const setActiveSettingsCategory = useWikiStore((s) => s.setActiveSettingsCategory)
@@ -564,10 +567,10 @@ export function SettingsView() {
   const showSaveFooter = CATEGORIES_WITH_SAVE_FOOTER.includes(active)
 
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="relative flex h-full overflow-hidden">
       {/* Sidebar — category nav. Matches the IconSidebar's pill-on-accent
           pattern so the two navigational surfaces feel like one app. */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="flex items-center gap-1.5 px-4 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-wider">
           <PanelHeaderWithHelp
             title={t("settings.title")}
@@ -613,19 +616,45 @@ export function SettingsView() {
         </nav>
       </aside>
 
+      {mobile && (
+        <div className="ios-settings-header absolute left-0 right-0 top-0 z-10 bg-background/95 px-5 pb-3 pt-3 backdrop-blur-xl">
+          <h1 className="text-[30px] font-bold leading-tight">{t("settings.title")}</h1>
+          <div className="relative mt-3 flex h-11 items-center rounded-xl bg-card px-4">
+            {(() => {
+              const current = CATEGORIES.find((category) => category.id === active) ?? CATEGORIES[0]
+              const Icon = current.icon
+              return <Icon className="mr-3 h-5 w-5 shrink-0 text-primary" />
+            })()}
+            <select
+              value={active}
+              onChange={(event) => setActive(event.target.value as CategoryId)}
+              className="h-full min-w-0 flex-1 appearance-none bg-transparent pr-7 text-[16px] font-medium outline-none"
+              aria-label={t("settings.title")}
+            >
+              {CATEGORIES.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {t(category.labelKey, { defaultValue: category.defaultLabel })}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-4 h-4 w-4 text-muted-foreground" />
+        </div>
+        </div>
+      )}
+
       {/* Content */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
+        <div className={`ios-settings-content min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8 md:py-6 ${mobile ? "pt-[118px]" : ""}`}>
           <div className="mx-auto max-w-2xl">{body}</div>
         </div>
 
         {showSaveFooter && (
-          <div className="shrink-0 border-t bg-background/80 backdrop-blur px-8 py-3">
-            <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
+          <div className="mobile-safe-bottom shrink-0 border-t bg-background/90 px-4 py-3 backdrop-blur md:px-8">
+            <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
               <p className="text-xs text-muted-foreground">
                 {saved ? t("settings.savedTick") : t("settings.changeHint")}
               </p>
-              <Button onClick={handleSave}>
+              <Button className="shrink-0" onClick={handleSave}>
                 {saved ? t("settings.saved") : t("settings.save")}
               </Button>
             </div>

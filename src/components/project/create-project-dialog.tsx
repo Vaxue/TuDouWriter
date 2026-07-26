@@ -7,13 +7,13 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { FolderOpen } from "lucide-react"
-import { createProject, writeFile, createDirectory, getExecutableDir } from "@/commands/fs"
+import { createProject, writeFile, createDirectory, getExecutableDir, getIOSProjectsDir } from "@/commands/fs"
 import { getTemplate } from "@/lib/templates"
 import type { WikiProject } from "@/types/wiki"
 import { normalizePath } from "@/lib/path-utils"
 import { useWikiStore, type OutputLanguage } from "@/stores/wiki-store"
 import { saveOutputLanguage } from "@/lib/project-store"
-import { pickDirectory } from "@/lib/platform"
+import { isIOSPlatform, pickDirectory } from "@/lib/platform"
 import { buildDefaultNovelDir } from "@/lib/default-paths"
 
 interface CreateProjectDialogProps {
@@ -32,6 +32,9 @@ export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: C
   const setOutputLanguage = useWikiStore((s) => s.setOutputLanguage)
 
   async function resolveDefaultParentDir(): Promise<string> {
+    if (isIOSPlatform()) {
+      return getIOSProjectsDir()
+    }
     let defaultPath = buildDefaultNovelDir("")
     try {
       const executableDir = await getExecutableDir()
@@ -136,15 +139,21 @@ export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: C
               <Label htmlFor="name">{t("project.name")}</Label>
               <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("project.namePlaceholder")} />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="path">{t("project.parentDir")}</Label>
-              <div className="flex gap-2">
-                <Input id="path" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("project.parentDirPlaceholder")} className="flex-1" />
-                <Button variant="outline" size="icon" onClick={handleBrowse} type="button">
-                  <FolderOpen className="h-4 w-4" />
-                </Button>
+            {isIOSPlatform() ? (
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground">
+                小说会保存到本 App 的 iOS Documents 沙盒目录，可通过“文件”App 的“在我的 iPhone 上”访问。
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="path">{t("project.parentDir")}</Label>
+                <div className="flex gap-2">
+                  <Input id="path" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("project.parentDirPlaceholder")} className="flex-1" />
+                  <Button variant="outline" size="icon" onClick={handleBrowse} type="button">
+                    <FolderOpen className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
           </div>
           <DialogFooter>

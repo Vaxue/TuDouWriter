@@ -40,6 +40,6 @@
 - TDD 聚焦测试：5 个文件、21 项通过。
 - 完整离线回归：349 个文件、2506 项通过、6 项既有 todo。
 - `typecheck`、`build`、源码 HTTP 健康检查和 `build:portable` 通过。
-- 便携产物：`release-portable/QMaiWrite.exe`，版本 `2.2.37`，149139456 字节。
+- 便携产物：`release-portable/TuDouWriter.exe`，版本 `2.2.37`，149139456 字节。
 - 已更新本地 `GenxinLOG/更新日志.md`。
 - Git 状态：已经用户明确要求提交并合并至 `main`；未推送。

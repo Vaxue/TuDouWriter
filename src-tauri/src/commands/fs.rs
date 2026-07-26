@@ -5,6 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use calamine::{Reader, open_workbook_auto, Data};
+use tauri::{AppHandle, Manager};
 
 use crate::commands::file_sync;
 use crate::panic_guard::run_guarded;
@@ -2669,4 +2670,21 @@ pub fn do_get_resource_dir() -> Result<String, String> {
 #[tauri::command]
 pub fn get_resource_dir() -> Result<String, String> {
     do_get_resource_dir()
+}
+
+/// Returns the user-visible project root on mobile. iOS does not have a
+/// stable executable directory and all writable project data must stay in
+/// the app's sandbox Documents directory.
+#[tauri::command]
+pub fn get_ios_projects_dir(app: AppHandle) -> Result<String, String> {
+    run_guarded("get_ios_projects_dir", || {
+        let documents = app
+            .path()
+            .document_dir()
+            .map_err(|error| format!("无法获取 iOS Documents 目录：{error}"))?;
+        let projects = documents.join("TuDouWriter").join("Novels");
+        fs::create_dir_all(&projects)
+            .map_err(|error| format!("无法创建 iOS 项目目录：{error}"))?;
+        Ok(projects.to_string_lossy().replace('\\', "/"))
+    })
 }

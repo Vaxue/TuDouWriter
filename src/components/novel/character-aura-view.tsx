@@ -466,7 +466,7 @@ export function CharacterAuraView({ hideSidebar = false }: { hideSidebar?: boole
       {soulTab === "project" && !hideSidebar ? (
         <SoulDocEditor />
       ) : (
-        <div className="min-h-0 flex-1 flex overflow-hidden">
+        <div className="flex min-h-0 flex-1 overflow-hidden">
       {!hideSidebar && (
       <aside className="flex w-72 shrink-0 flex-col border-r bg-muted/30">
         <div className="border-b p-4">
@@ -542,8 +542,8 @@ export function CharacterAuraView({ hideSidebar = false }: { hideSidebar?: boole
       </aside>
       )}
 
-      <main className="min-h-0 flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-3xl space-y-6">
+      <main className="min-h-0 flex-1 overflow-y-auto p-3 md:p-6">
+        <div className="mx-auto max-w-3xl space-y-4 md:space-y-6">
           <div className="rounded-lg border bg-card p-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-500" />
@@ -556,7 +556,7 @@ export function CharacterAuraView({ hideSidebar = false }: { hideSidebar?: boole
           <div className="rounded-lg border bg-card p-4">
             <h3 className="mb-2 font-semibold">绑定小说人物</h3>
             <p className="mb-3 text-sm text-muted-foreground">从小说人物下拉框中选择要绑定的人物，绑定后也可以直接取消。</p>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <select
                 value={characterName}
                 onChange={(event) => setCharacterName(event.target.value)}
@@ -571,7 +571,7 @@ export function CharacterAuraView({ hideSidebar = false }: { hideSidebar?: boole
                   ))
                 )}
               </select>
-              <Button onClick={handleBind} disabled={!selected || !characterName.trim() || isGeneratingCustomAura || characterOptions.length === 0}>
+              <Button className="w-full sm:w-auto" onClick={handleBind} disabled={!selected || !characterName.trim() || isGeneratingCustomAura || characterOptions.length === 0}>
                 <Link2 className="mr-2 h-4 w-4" />
                 绑定
               </Button>
@@ -624,8 +624,8 @@ export function CharacterAuraView({ hideSidebar = false }: { hideSidebar?: boole
               onChange={(event) => setAuraPreviewTask(event.target.value)}
               placeholder="例如：写林烬进入皇城，与太子第一次交锋"
             />
-            <div className="mt-3 flex items-center gap-2">
-              <Button onClick={handlePreviewAuraContext} disabled={!project || !auraPreviewTask.trim() || auraPreviewLoading}>
+            <div className="mt-3 flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+              <Button className="w-full sm:w-auto" onClick={handlePreviewAuraContext} disabled={!project || !auraPreviewTask.trim() || auraPreviewLoading}>
                 预览本次注入
               </Button>
               {auraPreviewLoading && <span className="text-sm text-muted-foreground">正在构建灵魂上下文…</span>}
@@ -738,10 +738,10 @@ function AuraDetails({
   }, [aura.id, aura.skillFolder, researchFile, project?.path])
 
   return (
-    <div className="rounded-lg border bg-card p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="rounded-lg border bg-card p-4 md:p-5">
+      <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <h2 className="text-xl font-semibold">{aura.name}</h2>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
           {onEdit && (
             <Button variant="outline" size="sm" onClick={onEdit} disabled={actionsDisabled}>
               <PencilLine className="mr-2 h-4 w-4" />
@@ -839,8 +839,8 @@ function CustomAuraForm({
   const setBooleanField = (key: "enableWebSearch", value: boolean) => setForm({ ...form, [key]: value })
 
   return (
-    <div className="rounded-lg border bg-card p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <div className="rounded-lg border bg-card p-4 md:p-5">
+      <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <h2 className="text-xl font-semibold">{mode === "edit" ? "编辑角色灵魂" : "新建角色灵魂"}</h2>
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={isGenerating}>返回预览</Button>
       </div>
@@ -948,8 +948,9 @@ function CustomAuraForm({
         )}
       </div>
 
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <Button
+          className="w-full sm:w-auto"
           onClick={mode === "edit" ? onUpdate : onCreate}
           disabled={!form.name.trim() || (mode === "edit" && !editing) || isGenerating}
         >
@@ -961,7 +962,7 @@ function CustomAuraForm({
               : "从资料生成角色灵魂"}
         </Button>
         {mode === "edit" && editing && (
-          <Button variant="outline" onClick={onDelete} disabled={isGenerating}>
+          <Button className="w-full sm:w-auto" variant="outline" onClick={onDelete} disabled={isGenerating}>
             <Trash2 className="mr-2 h-4 w-4" />
             删除
           </Button>

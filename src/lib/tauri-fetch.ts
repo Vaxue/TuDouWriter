@@ -72,18 +72,19 @@ export function resetHttpFetchForTests(): void {
  * these generic network error shapes", which this helper centralizes.
  */
 export function isFetchNetworkError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false
-  if (err.name === "AbortError") return false
+  const name = err instanceof Error ? err.name : ""
+  const message = err instanceof Error ? err.message : String(err ?? "")
+  if (name === "AbortError") return false
   // Chromium / Edge WebView2
-  if (err.name === "TypeError") return true
+  if (name === "TypeError") return true
   // WebKit (macOS / Linux GTK)
-  if (err.message === "Load failed") return true
+  if (message === "Load failed") return true
   // Chromium mid-stream drop
-  if (err.message === "Failed to fetch") return true
+  if (message === "Failed to fetch") return true
   // Tauri plugin-http / Rust reqwest send-stage failure
-  if (/error sending request for url/i.test(err.message)) return true
+  if (/error sending request for url/i.test(message)) return true
   // Tauri plugin-http / Rust reqwest response stream decode failure
-  if (/error decoding response body/i.test(err.message)) return true
-  if (err.message.includes("network error")) return true
+  if (/error decoding response body/i.test(message)) return true
+  if (message.includes("network error")) return true
   return false
 }

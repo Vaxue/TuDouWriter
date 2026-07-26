@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { BookOpen, ChevronDown, ChevronRight, FileText, Folder, FolderInput, FolderOpen, Globe, Loader2, MessageCircle, Pencil, Plus, Sparkles, Trash2, Check, X } from "lucide-react"
+import { BookOpen, ChevronDown, ChevronRight, FileText, Folder, FolderInput, FolderOpen, Globe, Loader2, MessageCircle, MoreHorizontal, Pencil, Plus, Sparkles, Trash2, Check, X } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
@@ -69,6 +69,7 @@ interface KnowledgeTreeProps {
   onRequestCreate?: (request: KnowledgeCreateRequest) => void
   onSendToChat?: (token: ReferenceToken) => void
   onSendToOutline?: (token: ReferenceToken) => void
+  onSelectPage?: () => void
 }
 
 interface CreateMenuState {
@@ -327,6 +328,7 @@ export function KnowledgeTree({
   onRequestCreate,
   onSendToChat,
   onSendToOutline,
+  onSelectPage,
 }: KnowledgeTreeProps) {
   const { t } = useTranslation()
   const project = useWikiStore((s) => s.project)
@@ -1240,7 +1242,10 @@ export function KnowledgeTree({
 
     lastPointerTypeRef.current = event.pointerType || "mouse"
     if (event.pointerType !== "mouse") {
-      event.preventDefault()
+      // Do not cancel the touch pointerdown. iOS/WebKit suppresses the
+      // follow-up click when default handling is cancelled, which made
+      // chapter rows appear completely unresponsive on a phone. Touch
+      // devices do not use the desktop long-press reorder interaction.
       return
     }
 
@@ -1300,7 +1305,8 @@ export function KnowledgeTree({
         sessionStorage.setItem("lk-last-chapter-path", pagePath)
       } catch { /* ignore quota errors */ }
     }
-  }, [renamingPath, setSelectedFile])
+    onSelectPage?.()
+  }, [renamingPath, setSelectedFile, onSelectPage])
 
   const toggleFolder = useCallback((folderPath: string) => {
     setCollapsedFolders((previous) => ({ ...previous, [folderPath]: !previous[folderPath] }))
@@ -1310,12 +1316,15 @@ export function KnowledgeTree({
     event.preventDefault()
     event.stopPropagation()
     const rect = containerRef.current?.getBoundingClientRect()
+    const rawX = rect ? event.clientX - rect.left : event.clientX
+    const rawY = rect ? event.clientY - rect.top : event.clientY
+    const maxX = Math.max(8, (rect?.width ?? 240) - 176)
     setCreateMenu({
       parentDir,
       targetFolderName,
       targetFolderPath: parentDir,
-      x: rect ? event.clientX - rect.left : event.clientX,
-      y: rect ? event.clientY - rect.top : event.clientY,
+      x: Math.min(Math.max(8, rawX), maxX),
+      y: Math.max(8, rawY),
     })
     setPageMenu(null)
   }, [])
@@ -1324,10 +1333,13 @@ export function KnowledgeTree({
     event.preventDefault()
     event.stopPropagation()
     const rect = containerRef.current?.getBoundingClientRect()
+    const rawX = rect ? event.clientX - rect.left : event.clientX
+    const rawY = rect ? event.clientY - rect.top : event.clientY
+    const maxX = Math.max(8, (rect?.width ?? 240) - 208)
     setPageMenu({
       path: pagePath,
-      x: rect ? event.clientX - rect.left : event.clientX,
-      y: rect ? event.clientY - rect.top : event.clientY,
+      x: Math.min(Math.max(8, rawX), maxX),
+      y: Math.max(8, rawY),
     })
     setCreateMenu(null)
   }, [])
@@ -1447,6 +1459,15 @@ export function KnowledgeTree({
                 )}
                 <span className="ml-auto text-[10px] text-muted-foreground/60">{countMarkdownDescendants(node)}</span>
               </button>
+              <button
+                type="button"
+                onClick={(event) => openCreateMenu(event, normalizedPath, node.name)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label={`${node.name} 操作`}
+                title={`${node.name} 操作`}
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
             </div>
             {!isCollapsed && node.children && renderNodes(node.children, depth + 1)}
           </div>
@@ -1564,10 +1585,19 @@ export function KnowledgeTree({
               )}
             </Button>
           ) : null}
+          <button
+            type="button"
+            onClick={(event) => openPageMenu(event, normalizedPath)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            aria-label={`${page.title} 操作`}
+            title={`${page.title} 操作`}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
           <DeleteButton
             armed={isArmed}
             deleting={isDeleting}
-            className={`mr-1 transition-opacity ${isArmed || isDeleting ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+            className={`mr-1 transition-opacity ${isArmed || isDeleting ? "opacity-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100"}`}
             onClick={() => void handleDeleteClick(normalizedPath)}
             name={page.title}
           />
@@ -1609,6 +1639,7 @@ export function KnowledgeTree({
     extractedOutlinePaths,
     isOutlinePathIngesting,
     handleOutlineIngest,
+    openPageMenu,
     t,
   ])
 
@@ -1639,6 +1670,15 @@ export function KnowledgeTree({
       >
         <div className="mb-2 flex items-center justify-between gap-2 px-2 text-xs font-semibold uppercase text-muted-foreground">
           <span>{rootLabel}</span>
+          <button
+            type="button"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            onClick={(event) => openCreateMenu(event)}
+            aria-label={filterType === "chapter" ? "新建章节或卷" : "新建大纲或文件夹"}
+            title={filterType === "chapter" ? "新建章节或卷" : "新建大纲或文件夹"}
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
         {filterType === "chapter" && chapterBatchMode && selectableChapterPaths.length > 0 && (
           <div className="mb-2 flex items-center gap-2 px-2 text-xs">
@@ -1696,7 +1736,7 @@ export function KnowledgeTree({
 
         {createMenu && (
           <div
-            className="absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
+            className="mobile-action-menu absolute z-20 w-40 rounded-md border bg-background py-1 text-xs shadow-lg"
             style={{ left: createMenu.x, top: createMenu.y }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
@@ -1761,7 +1801,7 @@ export function KnowledgeTree({
 
         {pageMenu && (
           <div
-            className="absolute z-20 w-48 rounded-md border bg-background py-1 text-xs shadow-lg"
+            className="mobile-action-menu absolute z-20 w-48 rounded-md border bg-background py-1 text-xs shadow-lg"
             style={{ left: pageMenu.x, top: pageMenu.y }}
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}

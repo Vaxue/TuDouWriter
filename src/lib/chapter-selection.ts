@@ -8,7 +8,7 @@ export interface ChapterBodySelection {
   bodySnapshot: string
 }
 
-export type ChapterSelectionAction = "polish" | "de-ai"
+export type ChapterSelectionAction = "polish" | "de-ai" | "rewrite"
 
 const POLISH_SYSTEM_PROMPT = [
   "请在不改动核心剧情事实、人物关系、时间线和关键设定的前提下润色表达。",
@@ -44,6 +44,32 @@ export function buildPolishSelectionMessages(content: string): ChatMessage[] {
     {
       role: "user",
       content: "请润色下面选中的小说正文片段。\n\n输出仅返回润色后的正文片段，不要解释。\n\n正文如下：\n\n" + content,
+    },
+  ]
+}
+
+export function buildRewriteSelectionMessages(content: string, instruction: string): ChatMessage[] {
+  if (!content.trim()) throw new Error("改写内容为空，无法处理")
+  if (!instruction.trim()) throw new Error("请输入改写要求")
+  return [
+    {
+      role: "system",
+      content: [
+        "你是小说正文改写助手。",
+        "必须严格按照用户的改写要求处理选中的正文片段。",
+        "除非用户明确要求，否则不得改变核心剧情事实、人物关系、叙事视角、时间线和关键设定。",
+        "仅输出改写后的正文片段，不要解释、不要加标题、不要使用 Markdown 代码块。",
+      ].join("\n"),
+    },
+    {
+      role: "user",
+      content: [
+        `改写要求：${instruction.trim()}`,
+        "",
+        "需要改写的正文片段：",
+        "",
+        content,
+      ].join("\n"),
     },
   ]
 }

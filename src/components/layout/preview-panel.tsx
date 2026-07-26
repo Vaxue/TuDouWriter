@@ -1,6 +1,7 @@
 import { type CSSProperties, Suspense, lazy, useEffect, useCallback, useRef, useMemo, useState, useLayoutEffect } from "react"
+import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
-import { Check, MoreHorizontal, X } from "lucide-react"
+import { BookOpenText, Check, History, Loader2, MoreHorizontal, RotateCcw, X } from "lucide-react"
 import { useWikiStore } from "@/stores/wiki-store"
 import { resolveDefaultModel, resolveNovelModel, formatResolvedModelLabel } from "@/lib/novel/model-resolver"
 import type { FinalChapterSavePhase } from "@/stores/wiki-store"
@@ -20,6 +21,9 @@ import { CognitionPanel } from "@/components/novel/cognition-panel"
 import { hasUsableLlm } from "@/lib/has-usable-llm"
 import { getNextChatExpanded } from "./chat-layout"
 import { TextTransformPreviewDialog } from "@/components/novel/text-transform-preview-dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { DeAiSkillOptionsPanel } from "@/components/skill-library/de-ai-skill-picker"
 import { useDeAiSkillOptions } from "@/components/skill-library/use-de-ai-skill-options"
 import { buildDeAiRewriteMessages } from "@/lib/novel/de-ai-adapter"
@@ -42,8 +46,10 @@ import { makeChapterFileName, makeDefaultChapterTitle } from "@/lib/wiki-filenam
 import { getPreviewContentContainerClass, shouldUseCompactChapterToolbar } from "@/lib/workspace-layout"
 import { useOutlineGenerationStore, type OutlineGenerationTask } from "@/stores/outline-generation-store"
 import { useImportProgressStore } from "@/stores/import-progress-store"
+import { useActivityStore } from "@/stores/activity-store"
 import {
   buildPolishSelectionMessages,
+  buildRewriteSelectionMessages,
   rebuildChapterBody,
   replaceChapterBodySelection,
   splitChapterHeading,
@@ -60,6 +66,19 @@ import { selectProjectDeAiReview, selectProjectDeAiTasks, useDeAiTaskStore } fro
 import { DeAiBatchReviewDialog } from "@/components/novel/de-ai-batch-review-dialog"
 import type { DeAiBatchChapter, DeAiBatchTaskRecord } from "@/lib/novel/de-ai-batch/types"
 import { saveDeAiDraftWithoutOverwrite } from "@/lib/novel/de-ai-draft"
+import { createEditorHistoryVersion, listEditorHistoryVersions, type EditorHistoryReason, type EditorHistoryVersion } from "@/lib/editor-history"
+import { formatUserFacingError, toUserFacingError } from "@/lib/user-facing-error"
+import { useMobileLayout } from "@/lib/mobile-layout"
+
+type EditorSaveState =
+  | { status: "idle" }
+  | { status: "dirty" }
+  | { status: "saving" }
+  | { status: "saved"; savedAt: number }
+  | { status: "error"; message: string }
+  | { status: "conflict"; message: string }
+
+const AUTOSAVE_HISTORY_INTERVAL_MS = 5 * 60 * 1000
 
 const SnapshotViewer = lazy(async () => {
   const mod = await import("@/components/novel/snapshot-viewer")
@@ -192,6 +211,10 @@ export function PreviewPanel() {
   const wikiEditorRef = useRef<WikiEditorHandle>(null)
   const [isSavingFinal, setIsSavingFinal] = useState(false)
   const [saveStatus, setSaveStatus] = useState<string>("")
+  const [editorSaveState, setEditorSaveState] = useState<EditorSaveState>({ status: "idle" })
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyVersions, setHistoryVersions] = useState<EditorHistoryVersion[]>([])
   const [showSnapshot, setShowSnapshot] = useState(false)
   const [showOutlineSnapshot, setShowOutlineSnapshot] = useState(false)
   const [outlineSnapshotNumber, setOutlineSnapshotNumber] = useState<number | null>(null)
@@ -212,6 +235,9 @@ export function PreviewPanel() {
   const [selectionTransformCandidateContent, setSelectionTransformCandidateContent] = useState("")
   const [selectionTransformSkillName, setSelectionTransformSkillName] = useState("")
   const [selectionTransformModelName, setSelectionTransformModelName] = useState("")
+  const [selectionRewriteOpen, setSelectionRewriteOpen] = useState(false)
+  const [selectionRewriteInstruction, setSelectionRewriteInstruction] = useState("")
+  const [selectionRewriteSelection, setSelectionRewriteSelection] = useState<ChapterBodySelection | null>(null)
   const [deAiSkillPickerOpen, setDeAiSkillPickerOpen] = useState(false)
   const [deAiSkillPickerPosition, setDeAiSkillPickerPosition] = useState<CSSProperties>(() => getDeAiSkillPickerPosition())
   const [chapterDeAiSkillId, setChapterDeAiSkillId] = useState<string | null | undefined>(undefined)
@@ -221,6 +247,7 @@ export function PreviewPanel() {
   const [chapterTitleWidthPx, setChapterTitleWidthPx] = useState(CHAPTER_TITLE_MIN_WIDTH_PX)
   const [chapterToolbarCompact, setChapterToolbarCompact] = useState(true)
   const [chapterToolbarMoreOpen, setChapterToolbarMoreOpen] = useState(false)
+  const mobileLayout = useMobileLayout()
   const [loadedFilePath, setLoadedFilePath] = useState<string | null>(null)
   const [diskSyncEpoch, setDiskSyncEpoch] = useState(0)
   const pendingScrollRestoreRef = useRef<number | null>(null)
@@ -231,6 +258,7 @@ export function PreviewPanel() {
   // skip save when the incoming markdown equals the last-loaded content.
   const lastLoadedRef = useRef<string>("")
   const lastLoadedByPathRef = useRef<Map<string, string>>(new Map())
+  const lastHistoryAtByPathRef = useRef<Map<string, number>>(new Map())
   const fileContentRef = useRef(fileContent)
   const selectedFileRef = useRef<string | null>(selectedFile)
   const deAiSkillPickerRef = useRef<HTMLDivElement | null>(null)
@@ -311,6 +339,54 @@ export function PreviewPanel() {
     if (!path) return
     await applyDiskSyncIfSafe(path)
   }, [applyDiskSyncIfSafe])
+
+  const createHistoryVersion = useCallback(async (
+    path: string,
+    content: string,
+    reason: EditorHistoryReason,
+  ) => {
+    if (!project || !isChapterPath(path) || !content.trim()) return null
+    const version = await createEditorHistoryVersion({
+      projectPath: project.path,
+      chapterPath: path,
+      content,
+      reason,
+    })
+    lastHistoryAtByPathRef.current.set(normalizePath(path), version.createdAt)
+    return version
+  }, [project])
+
+  const replaceEditorContentImmediately = useCallback(async (path: string, markdown: string) => {
+    const normalizedPath = normalizePath(path)
+    saveGenerationRef.current += 1
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = null
+    setEditorSaveState({ status: "saving" })
+    await writeFileAtomic(normalizedPath, markdown)
+    rememberLoadedChapter(normalizedPath, markdown)
+    if (normalizePath(selectedFileRef.current ?? "") === normalizedPath) {
+      fileContentRef.current = markdown
+      setFileContent(markdown)
+      setDiskSyncEpoch((epoch) => epoch + 1)
+    }
+    bumpDataVersion()
+    setEditorSaveState({ status: "saved", savedAt: Date.now() })
+  }, [bumpDataVersion, rememberLoadedChapter, setFileContent])
+
+  const offerAiUndo = useCallback((path: string, previousContent: string) => {
+    toast.success("AI 结果已应用", {
+      persistent: true,
+      dedupeKey: `ai-undo:${normalizePath(path)}:${Date.now()}`,
+      action: {
+        label: "撤销",
+        onClick: () => {
+          void replaceEditorContentImmediately(path, previousContent)
+            .then(() => toast.info("已撤销 AI 修改"))
+            .catch((error) => toast.error(formatUserFacingError(error, "file")))
+        },
+      },
+    })
+  }, [replaceEditorContentImmediately])
 
   const applyExternalChapterBody = useCallback(async (path: string, candidateContent: string): Promise<boolean> => {
     const normalizedPath = normalizePath(path)
@@ -440,6 +516,7 @@ export function PreviewPanel() {
       void flushChapterBeforeLeave(previousFile, previousContent)
     }
     selectedFileRef.current = selectedFile
+    setEditorSaveState({ status: "idle" })
     setSelectionTransformOpen(false)
     setSelectionTransformSkillName("")
     setSelectionTransformModelName("")
@@ -478,6 +555,7 @@ export function PreviewPanel() {
         if (cancelled || useWikiStore.getState().selectedFile !== selectedFile) return
         rememberLoadedChapter(normalizePath(selectedFile), content)
         setFileContent(content)
+        setEditorSaveState({ status: "saved", savedAt: Date.now() })
         setSaveStatus("")
         setLoadedFilePath(selectedFile)
       })
@@ -487,6 +565,7 @@ export function PreviewPanel() {
         lastLoadedRef.current = ""
         lastLoadedByPathRef.current.delete(normalizePath(selectedFile))
         setFileContent(`Error loading file: ${err}`)
+        setEditorSaveState({ status: "error", message: toUserFacingError(err, "file").message })
         setSaveStatus("")
         setLoadedFilePath(selectedFile)
       })
@@ -541,6 +620,7 @@ export function PreviewPanel() {
       const normalizedPath = normalizePath(pathAtSave)
       const lastLoadedForPath = lastLoadedByPathRef.current.get(normalizedPath) ?? lastLoadedRef.current
       if (persistedMarkdown === lastLoadedForPath) return
+      setEditorSaveState({ status: "dirty" })
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
       const generation = saveGenerationRef.current
       saveTimerRef.current = setTimeout(() => {
@@ -549,12 +629,16 @@ export function PreviewPanel() {
             if (generation !== saveGenerationRef.current) return
             if (pathAtSave !== selectedFileRef.current) return
             if (normalizePath(pathAtSave) !== normalizedPath) return
+            setEditorSaveState({ status: "saving" })
 
             let diskContent: string
             try {
               diskContent = await readFile(normalizedPath)
             } catch (err) {
               console.error("保存前读取磁盘失败:", err)
+              const parsed = toUserFacingError(err, "file")
+              setEditorSaveState({ status: "error", message: parsed.message })
+              toast.error(`${parsed.title}：${parsed.message}`, { dedupeKey: `autosave-read:${normalizedPath}` })
               return
             }
 
@@ -562,22 +646,68 @@ export function PreviewPanel() {
             const normalize = getDiskSyncNormalize(normalizedPath)
             if (normalize(diskContent) !== normalize(currentLastLoaded)) {
               await applyDiskSyncIfSafe(normalizedPath)
+              setEditorSaveState({ status: "conflict", message: "检测到文件在其他位置被修改，已保留较新的内容" })
+              toast.info("检测到外部修改，已停止本次自动保存以避免覆盖。", { dedupeKey: `autosave-conflict:${normalizedPath}` })
               return
             }
 
+            const previousContent = currentLastLoaded
             await writeFileAtomic(pathAtSave, persistedMarkdown)
             rememberLoadedChapter(normalizedPath, persistedMarkdown)
             bumpDataVersion()
+            setEditorSaveState({ status: "saved", savedAt: Date.now() })
+            const lastHistoryAt = lastHistoryAtByPathRef.current.get(normalizedPath) ?? 0
+            if (isChapterPath(pathAtSave) && previousContent.trim() && Date.now() - lastHistoryAt >= AUTOSAVE_HISTORY_INTERVAL_MS) {
+              void createHistoryVersion(pathAtSave, previousContent, "autosave").catch((error) => {
+                console.warn("创建自动保存版本失败:", error)
+              })
+            }
           } catch (err) {
             console.error("保存失败:", err)
+            const parsed = toUserFacingError(err, "file")
+            setEditorSaveState({ status: "error", message: parsed.message })
+            toast.error(`${parsed.title}：${parsed.message}`, { dedupeKey: `autosave-write:${normalizedPath}` })
           } finally {
             saveTimerRef.current = null
           }
         })()
       }, 1000)
     },
-    [rememberLoadedChapter, setFileContent, bumpDataVersion, applyDiskSyncIfSafe]
+    [rememberLoadedChapter, setFileContent, bumpDataVersion, applyDiskSyncIfSafe, createHistoryVersion]
   )
+
+  const openEditorHistory = useCallback(async () => {
+    if (!project || !selectedFile || !isChapterPath(selectedFile)) return
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    try {
+      setHistoryVersions(await listEditorHistoryVersions(project.path, selectedFile))
+    } catch (error) {
+      toast.error(formatUserFacingError(error, "file"))
+      setHistoryVersions([])
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [project, selectedFile])
+
+  const restoreEditorHistoryVersion = useCallback(async (version: EditorHistoryVersion) => {
+    const path = selectedFileRef.current
+    if (!path || normalizePath(path) !== normalizePath(version.path)) return
+    const previousContent = fileContentRef.current
+    try {
+      await createHistoryVersion(path, previousContent, "manual")
+      await replaceEditorContentImmediately(path, version.content)
+      setHistoryOpen(false)
+      toast.success("已恢复正文版本", {
+        action: {
+          label: "撤销",
+          onClick: () => void replaceEditorContentImmediately(path, previousContent),
+        },
+      })
+    } catch (error) {
+      toast.error(formatUserFacingError(error, "file"))
+    }
+  }, [createHistoryVersion, replaceEditorContentImmediately])
 
   const chapterFrontmatter = useMemo(() => {
     if (!selectedFile || getFileCategory(selectedFile) !== "markdown") return null
@@ -679,7 +809,14 @@ export function PreviewPanel() {
   }
 
   const visibleSaveStatus = (() => {
-    if (!currentFinalChapterSave?.phase) return saveStatus
+    if (!currentFinalChapterSave?.phase) {
+      if (saveStatus) return saveStatus
+      if (editorSaveState.status === "dirty") return "等待自动保存"
+      if (editorSaveState.status === "saving") return "正在保存…"
+      if (editorSaveState.status === "saved") return "已自动保存"
+      if (editorSaveState.status === "error" || editorSaveState.status === "conflict") return editorSaveState.message
+      return ""
+    }
     const label = phaseLabelMap[currentFinalChapterSave.phase]
     const params = currentFinalChapterSave.params
     if (params) {
@@ -772,10 +909,10 @@ export function PreviewPanel() {
   }, [chapterHeader, loadedFilePath, selectedFile])
 
   useEffect(() => {
-    if (!chapterToolbarCompact) {
+    if (!chapterToolbarCompact && !mobileLayout) {
       setChapterToolbarMoreOpen(false)
     }
-  }, [chapterToolbarCompact])
+  }, [chapterToolbarCompact, mobileLayout])
 
   const normalizeChapterTitleInput = useCallback((title: string) => {
     const trimmed = title.trim()
@@ -1081,6 +1218,7 @@ export function PreviewPanel() {
     selection: ChapterBodySelection,
     skillContent?: string,
     skillName?: string,
+    rewriteInstruction?: string,
   ) => {
     if (!selection.text.trim()) return
     if (action === "de-ai") {
@@ -1096,8 +1234,16 @@ export function PreviewPanel() {
     }
 
     const actionFile = selectedFileRef.current
-    const actionLabel = action === "polish" ? "AI润色" : "去AI味"
+    const actionLabel = action === "polish" ? "AI润色" : action === "rewrite" ? "AI改写" : "去AI味"
     const modelLabel = formatResolvedModelLabel(llmConfig, state.providerConfigs)
+    const activityId = useActivityStore.getState().addItem({
+      type: "query",
+      title: actionLabel,
+      status: "running",
+      detail: "模型正在生成内容",
+      filesWritten: [],
+    })
+    setSaveStatus(`${actionLabel}生成中…`)
     setSelectionTransformSkillName(action === "de-ai" ? skillName ?? "" : "")
     setSelectionTransformModelName(action === "de-ai" ? modelLabel : "")
 
@@ -1107,13 +1253,17 @@ export function PreviewPanel() {
         llmConfig,
         action === "polish"
           ? buildPolishSelectionMessages(selection.text)
-          : buildDeAiRewriteMessages(selection.text, skillContent),
+          : action === "rewrite"
+            ? buildRewriteSelectionMessages(selection.text, rewriteInstruction ?? "")
+            : buildDeAiRewriteMessages(selection.text, skillContent),
         {
           onToken: (token) => {
             result += token
           },
           onDone: () => {
+            useActivityStore.getState().updateItem(activityId, { status: "done", detail: "生成完成，等待确认" })
             if (selectedFileRef.current !== actionFile) return
+            setSaveStatus("")
             setSelectionTransformAction(action)
             setSelectionTransformSelection(selection)
             setSelectionTransformSourceContent(selection.text)
@@ -1122,17 +1272,22 @@ export function PreviewPanel() {
             setSelectionTransformOpen(true)
           },
           onError: (error) => {
-            if (selectedFileRef.current !== actionFile) return
             console.error(`${actionLabel}失败:`, error)
-            toast.error(`${actionLabel}失败：${error.message}`)
+            const parsed = toUserFacingError(error, "ai")
+            useActivityStore.getState().updateItem(activityId, { status: "error", detail: parsed.message })
+            if (selectedFileRef.current !== actionFile) return
+            setSaveStatus("")
+            toast.error(parsed.message, { title: `${actionLabel}失败` })
           },
         },
       )
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      if (selectedFileRef.current !== actionFile) return
       console.error(`${actionLabel}失败:`, err)
-      toast.error(`${actionLabel}失败：${message}`)
+      const parsed = toUserFacingError(err, "ai")
+      useActivityStore.getState().updateItem(activityId, { status: "error", detail: parsed.message })
+      if (selectedFileRef.current !== actionFile) return
+      setSaveStatus("")
+      toast.error(parsed.message, { title: `${actionLabel}失败` })
     }
   }, [syncDiskBeforeAction])
 
@@ -1225,10 +1380,31 @@ export function PreviewPanel() {
       void openDeAiSkillPicker(selection)
       return
     }
+    if (action === "rewrite") {
+      setSelectionRewriteSelection(selection)
+      setSelectionRewriteInstruction("")
+      setSelectionRewriteOpen(true)
+      return
+    }
     void runSelectionTransform(action, selection)
   }, [openDeAiSkillPicker, runSelectionTransform])
 
-  const handleApplySelectionTransform = useCallback(() => {
+  const closeSelectionRewrite = useCallback(() => {
+    setSelectionRewriteOpen(false)
+    setSelectionRewriteSelection(null)
+    setSelectionRewriteInstruction("")
+  }, [])
+
+  const submitSelectionRewrite = useCallback(() => {
+    if (!selectionRewriteSelection || !selectionRewriteInstruction.trim()) return
+    const selection = selectionRewriteSelection
+    const instruction = selectionRewriteInstruction.trim()
+    setSelectionRewriteOpen(false)
+    setSelectionRewriteSelection(null)
+    void runSelectionTransform("rewrite", selection, undefined, undefined, instruction)
+  }, [runSelectionTransform, selectionRewriteInstruction, selectionRewriteSelection])
+
+  const handleApplySelectionTransform = useCallback(async () => {
     if (!selectionTransformSelection || !selectionTransformCandidateContent) return
 
     const { rawBlock, body } = parseFrontmatter(fileContent)
@@ -1246,9 +1422,24 @@ export function PreviewPanel() {
     }
 
     const replacedMarkdown = rawBlock + rebuildChapterBody(heading, replaced.body)
+    const actionPath = selectedFileRef.current
+    const previousContent = fileContent
+    if (actionPath) {
+      const reason: EditorHistoryReason = selectionTransformAction === "polish"
+        ? "ai-polish"
+        : selectionTransformAction === "rewrite"
+          ? "ai-rewrite"
+          : "de-ai"
+      try {
+        await createHistoryVersion(actionPath, previousContent, reason)
+      } catch (error) {
+        console.warn("创建 AI 撤销版本失败:", error)
+      }
+    }
     handleSave(selectionTransformAction === "de-ai"
       ? normalizeChapterWriting(replacedMarkdown)
       : replacedMarkdown)
+    if (actionPath) offerAiUndo(actionPath, previousContent)
     setSelectionTransformOpen(false)
     setSelectionTransformAction(null)
     setSelectionTransformSelection(null)
@@ -1256,7 +1447,7 @@ export function PreviewPanel() {
     setSelectionTransformCandidateContent("")
     setSelectionTransformSkillName("")
     setSaveStatus("")
-  }, [fileContent, handleSave, selectionTransformAction, selectionTransformCandidateContent, selectionTransformSelection])
+  }, [createHistoryVersion, fileContent, handleSave, offerAiUndo, selectionTransformAction, selectionTransformCandidateContent, selectionTransformSelection])
 
   const handleCloseSelectionTransform = useCallback(() => {
     setSelectionTransformOpen(false)
@@ -1265,6 +1456,7 @@ export function PreviewPanel() {
     setSelectionTransformSourceContent("")
     setSelectionTransformCandidateContent("")
     setSelectionTransformSkillName("")
+    setSelectionRewriteInstruction("")
   }, [])
 
   useEffect(() => {
@@ -1316,8 +1508,12 @@ export function PreviewPanel() {
 
   if (!selectedFile) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        {t("preview.empty")}
+      <div className="ios-editor-empty flex h-full flex-col items-center justify-center px-10 text-center">
+        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[18px] bg-primary/10 text-primary">
+          <BookOpenText className="h-8 w-8" />
+        </div>
+        <h2 className="text-xl font-semibold">开始写作</h2>
+        <p className="mt-2 max-w-xs text-sm leading-6 text-muted-foreground">从底部“章节”打开目录，选择或新建一个章节。</p>
       </div>
     )
   }
@@ -1342,8 +1538,8 @@ export function PreviewPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center border-b px-3">
+    <div className="ios-editor-screen flex h-full flex-col">
+      <div className="ios-editor-header flex min-h-14 shrink-0 items-center border-b px-3 py-1">
         <div ref={chapterToolbarRef} className="flex min-w-0 flex-1 items-center gap-2">
           <div className="relative flex min-w-0 min-h-0 flex-1 items-center gap-1 overflow-hidden">
             {chapterHeader ? (
@@ -1396,19 +1592,54 @@ export function PreviewPanel() {
             ) : null}
           </div>
           <div className="relative ml-auto flex shrink-0 items-center justify-end gap-1">
-          {chapterToolbarCompact && hasChapterToolbarActions ? (
+          {(chapterToolbarCompact || mobileLayout) && hasChapterToolbarActions ? (
             <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setChapterToolbarMoreOpen((open) => !open)}
-                className="rounded border border-border px-2 py-1 text-xs text-foreground hover:bg-accent"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setChapterToolbarMoreOpen((open) => !open)
+                }}
+                className="min-h-9 min-w-9 rounded-full border border-border bg-background px-2 py-1 text-xs text-foreground shadow-sm hover:bg-accent active:scale-95"
                 title="更多功能"
                 aria-label="更多功能"
               >
-                <MoreHorizontal className="h-3.5 w-3.5" />
+                <MoreHorizontal className="mx-auto h-4 w-4" />
               </button>
-              {chapterToolbarMoreOpen ? (
-                <div className="absolute right-0 top-8 z-30 w-40 rounded-md border bg-popover p-1 text-xs text-popover-foreground shadow-lg">
+              {chapterToolbarMoreOpen && typeof document !== "undefined" ? createPortal(
+                <>
+                <div
+                  className="fixed inset-0 bg-black/10 backdrop-blur-[1px]"
+                  style={{ zIndex: 99998 }}
+                  onClick={() => setChapterToolbarMoreOpen(false)}
+                  onPointerDown={(e) => e.stopPropagation()}
+                />
+                <div
+                  className="mobile-action-menu fixed rounded-2xl border bg-popover p-2 text-sm text-popover-foreground shadow-2xl"
+                  style={{
+                    left: "max(0.75rem, env(safe-area-inset-left))",
+                    right: "max(0.75rem, env(safe-area-inset-right))",
+                    bottom: "calc(env(safe-area-inset-bottom) + 1rem)",
+                    top: "auto",
+                    width: "auto",
+                    zIndex: 99999,
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <div className="mb-1 flex items-center justify-between px-3 py-2">
+                    <div className="text-base font-semibold">章节功能</div>
+                    <button
+                      type="button"
+                      onClick={() => setChapterToolbarMoreOpen(false)}
+                      className="rounded-full p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label="关闭章节功能"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                   {chapterHeader ? (
                     <button
                       type="button"
@@ -1474,7 +1705,7 @@ export function PreviewPanel() {
                       disabled={isFinalChapterSaving}
                       className="block w-full rounded px-2 py-1.5 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {isFinalChapterSaving ? t("novel.chapter.savingAsFinal") : t("novel.chapter.saveAsCanon")}
+                      {isFinalChapterSaving ? t("novel.chapter.savingAsFinal") : "保存并提取记忆"}
                     </button>
                   ) : null}
                   {canSaveAsFinal && alreadyFinal ? (
@@ -1487,7 +1718,7 @@ export function PreviewPanel() {
                       disabled={isFinalChapterSaving}
                       className="block w-full rounded px-2 py-1.5 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {isFinalChapterSaving ? t("novel.chapter.savingAsFinal") : t("novel.chapter.reingestButton")}
+                      {isFinalChapterSaving ? t("novel.chapter.savingAsFinal") : "重新提取记忆"}
                     </button>
                   ) : null}
                   {canFormatWriting ? (
@@ -1500,6 +1731,18 @@ export function PreviewPanel() {
                       className="block w-full rounded px-2 py-1.5 text-left hover:bg-accent"
                     >
                       {t("preview.formatWriting", { defaultValue: "一键排版" })}
+                    </button>
+                  ) : null}
+                  {chapterHeader ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChapterToolbarMoreOpen(false)
+                        void openEditorHistory()
+                      }}
+                      className="block w-full rounded px-2 py-1.5 text-left hover:bg-accent"
+                    >
+                      正文版本
                     </button>
                   ) : null}
                   {canViewSnapshot ? (
@@ -1515,6 +1758,8 @@ export function PreviewPanel() {
                     </button>
                   ) : null}
                 </div>
+                </>,
+                document.body,
               ) : null}
             </div>
           ) : null}
@@ -1614,6 +1859,17 @@ export function PreviewPanel() {
               {t("novel.snapshot.viewButton")}
             </button>
           ) : null}
+          {!chapterToolbarCompact && chapterHeader ? (
+            <button
+              type="button"
+              onClick={() => void openEditorHistory()}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border text-foreground hover:bg-accent"
+              title="正文版本"
+              aria-label="正文版本"
+            >
+              <History className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
           <button
             onClick={() => setSelectedFile(null)}
             className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
@@ -1682,7 +1938,7 @@ export function PreviewPanel() {
       {deAiSkillPickerOpen ? (
         <div
           ref={deAiSkillPickerRef}
-          className="fixed z-50 w-72 rounded-md border bg-popover p-2 text-sm text-popover-foreground shadow-lg"
+          className="mobile-action-menu fixed z-50 w-72 rounded-md border bg-popover p-2 text-sm text-popover-foreground shadow-lg"
           style={deAiSkillPickerPosition}
         >
           <div className="mb-1 flex items-center justify-between gap-2 px-1">
@@ -1775,13 +2031,15 @@ export function PreviewPanel() {
               const task = readyTasks.find((t) => t.id === chapterId)
               if (!task) return
               try {
+                const previousContent = await readFile(task.chapterPath)
+                await createHistoryVersion(task.chapterPath, previousContent, "de-ai")
                 await applyDeAiBatchChapter(task.chapterPath, task.candidateContent)
                 useDeAiTaskStore.getState().confirmTask(chapterId)
                 useDeAiTaskStore.getState().closeReview(project.path)
-                toast.success(`${task.chapterTitle} 去AI味结果已保存`)
+                offerAiUndo(task.chapterPath, previousContent)
               } catch (err) {
                 console.error("保存去AI味结果失败:", err)
-                toast.error(`保存失败：${err instanceof Error ? err.message : String(err)}`)
+                toast.error(formatUserFacingError(err, "file"))
                }
              }}
              onSaveDraft={async (_taskId, chapterId) => {
@@ -1829,14 +2087,105 @@ export function PreviewPanel() {
           />
         )
       })()}
+      {historyOpen && typeof document !== "undefined" ? createPortal(
+        <div
+          role="presentation"
+          onClick={() => setHistoryOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 2147483647,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxSizing: "border-box",
+            paddingTop: "max(8px, env(safe-area-inset-top))",
+            paddingRight: "max(8px, env(safe-area-inset-right))",
+            paddingBottom: "max(8px, env(safe-area-inset-bottom))",
+            paddingLeft: "max(8px, env(safe-area-inset-left))",
+            background: "rgba(0, 0, 0, 0.4)",
+          }}
+        >
+          <div
+            className="flex flex-col overflow-hidden rounded-lg border border-border bg-background shadow-xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="editor-history-title"
+            style={{
+              width: "min(720px, calc(100vw - 16px))",
+              height: "min(80dvh, 640px)",
+              maxHeight: "calc(100dvh - 16px)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b px-4 py-3">
+              <div className="min-w-0">
+                <h2 id="editor-history-title" className="text-base font-semibold leading-tight text-foreground">正文版本</h2>
+                <p className="mt-1 text-sm text-muted-foreground">自动保存和 AI 修改前的版本，可随时恢复。</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="rounded-full p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label="关闭正文版本"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2" style={{ WebkitOverflowScrolling: "touch" }}>
+              {historyLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />正在读取版本…</div>
+              ) : historyVersions.length === 0 ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">编辑一段时间或使用 AI 修改后，这里会出现可恢复版本。</div>
+              ) : historyVersions.map((version) => (
+                <div key={version.id} className="flex items-center gap-3 border-b px-1 py-3 last:border-0">
+                  <History className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{{ autosave: "自动保存前", "ai-polish": "AI 润色前", "ai-rewrite": "AI 改写前", "de-ai": "去 AI 味前", manual: "手动恢复前" }[version.reason]}</div>
+                    <div className="text-xs text-muted-foreground">{new Date(version.createdAt).toLocaleString()}</div>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => void restoreEditorHistoryVersion(version)}>
+                    <RotateCcw className="mr-1 h-3.5 w-3.5" />恢复
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      ) : null}
+      <Dialog open={selectionRewriteOpen} onOpenChange={(open) => { if (!open) closeSelectionRewrite() }}>
+        <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>AI 改写</DialogTitle>
+            <DialogDescription>
+              输入你希望如何改写选中的文字，例如“改得更紧张”“增加人物动作”“改成第一人称”。
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            autoFocus
+            value={selectionRewriteInstruction}
+            onChange={(event) => setSelectionRewriteInstruction(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter") submitSelectionRewrite()
+            }}
+            placeholder="请输入改写要求…"
+            className="min-h-28 resize-none text-base"
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={closeSelectionRewrite}>取消</Button>
+            <Button type="button" disabled={!selectionRewriteInstruction.trim()} onClick={submitSelectionRewrite}>开始改写</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <TextTransformPreviewDialog
         open={selectionTransformOpen}
-        title={selectionTransformAction === "polish" ? "AI润色预览" : "去AI味预览"}
+        title={selectionTransformAction === "polish" ? "AI润色预览" : selectionTransformAction === "rewrite" ? "AI改写预览" : "去AI味预览"}
         description={selectionTransformAction === "de-ai" && selectionTransformSkillName
           ? `本次使用 Skill：${selectionTransformSkillName}${selectionTransformModelName ? `，模型：${selectionTransformModelName}` : ""}。确认后会替换当前选中的正文片段。`
           : "确认后会替换当前选中的正文片段。"}
         sourceLabel="原文片段"
-        candidateLabel={selectionTransformAction === "polish" ? "润色结果" : "去AI味结果"}
+        candidateLabel={selectionTransformAction === "polish" ? "润色结果" : selectionTransformAction === "rewrite" ? "改写结果" : "去AI味结果"}
         sourceContent={selectionTransformSourceContent}
         candidateContent={selectionTransformCandidateContent}
         applyLabel="替换选中文本"

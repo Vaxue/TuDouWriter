@@ -11,7 +11,7 @@ export interface LlmModelListResult {
 
 const MODEL_LIST_COMPAT_HEADERS: Record<string, string> = {
   Accept: "application/json",
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QMaiWrite",
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TuDouWriter",
 }
 
 function uniqueSortedModels(models: string[]): string[] {

@@ -16,8 +16,8 @@
     "info": "提示"
   },
   "app": {
-    "title": "青幕AI写作",
-    "subtitle": "面向长篇小说的 AI 写作桌面端系统"
+    "title": "TuDouWriter",
+    "subtitle": "面向长篇小说的 AI 写作工具"
   },
   "appLayout": {
     "bookAnalysis": {
@@ -39,6 +39,11 @@
       "title": "软件不知道怎么使用？点我",
       "description": "查看完整教程、用户手册和小说功能介绍。"
     }
+  },
+  "mobileNav": {
+    "aiWriting": "AI 写作",
+    "more": "更多",
+    "openLibrary": "打开章节与大纲列表"
   },
   "dashboard": {
     "title": "项目仪表盘",
@@ -108,7 +113,7 @@
   },
   "nav": {
     "wiki": "章节库",
-    "sources": "原始资料",
+    "sources": "大纲",
     "search": "搜索",
     "graph": "关系图",
     "lint": "检查",
@@ -134,7 +139,7 @@
   },
   "iconSidebar": {
     "toggleSidebar": "展开或隐藏章节栏",
-    "logoAlt": "青幕AI写作",
+    "logoAlt": "TuDouWriter",
     "modelConnected": "模型连接正常",
     "modelChecking": "正在检测模型连接...",
     "modelDisconnected": "模型连接失败，请检查设置",
@@ -198,7 +203,7 @@
     }
   },
   "sources": {
-    "title": "原始资料",
+    "title": "大纲",
     "import": "导入",
     "importing": "导入中...",
     "noSources": "暂无资料",
@@ -1219,8 +1224,8 @@
       "noCustomSoul": "暂无自定义灵魂"
     },
     "app": {
-      "title": "青幕AI写作",
-      "subtitle": "面向长篇小说的 AI 写作桌面端系统"
+      "title": "TuDouWriter",
+      "subtitle": "面向长篇小说的 AI 写作工具"
     },
     "chat": {
       "placeholder": "请输入写作需求，并明确指定章节号（如「生成第16章」）或使用「继续写下一章」等关键词，以便AI准确识别目标章节并读取上下文。",

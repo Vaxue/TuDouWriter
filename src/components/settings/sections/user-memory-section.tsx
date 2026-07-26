@@ -83,7 +83,7 @@ export function UserMemorySection() {
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement("a")
     anchor.href = url
-    anchor.download = `QMaiWrite-用户记忆-${new Date().toISOString().slice(0, 10)}.json`
+    anchor.download = `TuDouWriter-用户记忆-${new Date().toISOString().slice(0, 10)}.json`
     anchor.click()
     URL.revokeObjectURL(url)
   }

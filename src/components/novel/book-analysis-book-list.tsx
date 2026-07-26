@@ -6,6 +6,8 @@ interface BookAnalysisBookListProps {
   selectedBookId: string | null
   onSelectBook: (bookId: string) => void
   onDeleteBook?: (bookId: string) => void
+  className?: string
+  showHeader?: boolean
 }
 
 function styleStatusLabel(book: BookAnalysisLibraryBook): string {
@@ -14,13 +16,22 @@ function styleStatusLabel(book: BookAnalysisLibraryBook): string {
   return "未提取文风"
 }
 
-export function BookAnalysisBookList({ books, selectedBookId, onSelectBook, onDeleteBook }: BookAnalysisBookListProps) {
+export function BookAnalysisBookList({
+  books,
+  selectedBookId,
+  onSelectBook,
+  onDeleteBook,
+  className = "",
+  showHeader = true,
+}: BookAnalysisBookListProps) {
   return (
-    <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r bg-background">
-      <div className="border-b px-4 py-3">
-        <div className="text-sm font-semibold">作品库</div>
-        <div className="mt-1 text-xs text-muted-foreground">已拆书 {books.length} 本</div>
-      </div>
+    <aside className={`flex min-h-0 w-72 shrink-0 flex-col border-r bg-background ${className}`}>
+      {showHeader ? (
+        <div className="border-b px-4 py-3">
+          <div className="text-sm font-semibold">作品库</div>
+          <div className="mt-1 text-xs text-muted-foreground">已拆书 {books.length} 本</div>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
         {books.length === 0 ? (
           <div className="rounded-lg border border-dashed p-4 text-xs leading-5 text-muted-foreground">
@@ -69,7 +80,7 @@ export function BookAnalysisBookList({ books, selectedBookId, onSelectBook, onDe
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); onDeleteBook(book.id) }}
-                      className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive md:h-8 md:w-8"
                       title="删除作品"
                       aria-label="删除作品"
                     >

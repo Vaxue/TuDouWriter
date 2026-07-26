@@ -39,7 +39,7 @@ async function testModelList() {
           "Authorization": `Bearer ${API_KEY}`,
           "Content-Type": "application/json",
           "Accept": "application/json",
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QMaiWrite"
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TuDouWriter"
         }
       });
 
@@ -98,7 +98,7 @@ async function testChatCompletion() {
         "Authorization": `Bearer ${API_KEY}`,
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) QMaiWrite"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TuDouWriter"
       },
       body: JSON.stringify(body)
     });

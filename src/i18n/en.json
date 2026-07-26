@@ -1,6 +1,6 @@
 {
   "app": {
-    "title": "青幕AI写作",
+    "title": "TuDouWriter",
     "subtitle": "AI writing system for long-form novels",
     "newProject": "New Project",
     "openProject": "Open Project",
@@ -49,6 +49,11 @@
       "title": "Need help using the app?",
       "description": "Open the full tutorial, user manual, and novel feature guide."
     }
+  },
+  "mobileNav": {
+    "aiWriting": "AI Write",
+    "more": "More",
+    "openLibrary": "Open chapters and outlines"
   },
   "sidebar": {
     "knowledge": "Chapters",
@@ -1346,7 +1351,7 @@
       "noCustomSoul": "No custom souls yet"
     },
     "app": {
-      "title": "Novel Writing Assistant",
+      "title": "TuDouWriter",
       "subtitle": "AI writing system for long-form novels"
     },
     "chat": {

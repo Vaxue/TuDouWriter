@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { PreviewPanel } from "./preview-panel"
 import { clampChatWidth, getInitialChatWidth } from "@/lib/workspace-layout"
 import { useWikiStore } from "@/stores/wiki-store"
+import { useMobileLayout } from "@/lib/mobile-layout"
 
 const ChatPanel = lazy(async () => {
   const mod = await import("@/components/chat/chat-panel")
@@ -12,6 +13,7 @@ export function WritingWorkspace() {
   const containerRef = useRef<HTMLDivElement>(null)
   const horizontalResizingRef = useRef(false)
   const chatExpanded = useWikiStore((s) => s.chatExpanded)
+  const mobile = useMobileLayout()
   const [chatWidth, setChatWidth] = useState(() => getInitialChatWidth())
 
   useEffect(() => {
@@ -61,6 +63,16 @@ export function WritingWorkspace() {
     document.addEventListener("mousemove", handleMouseMove)
     document.addEventListener("mouseup", handleMouseUp)
   }, [])
+
+  if (mobile && chatExpanded) {
+    return (
+      <div className="h-full min-h-0 overflow-hidden bg-background">
+        <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading...</div>}>
+          <ChatPanel />
+        </Suspense>
+      </div>
+    )
+  }
 
   if (chatExpanded) {
     return (

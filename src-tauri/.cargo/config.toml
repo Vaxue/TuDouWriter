@@ -1,0 +1,5 @@
+[env]
+IPHONEOS_DEPLOYMENT_TARGET = { value = "15.0", force = true }
+
+[target.aarch64-apple-ios]
+rustflags = ["-C", "link-arg=-mios-version-min=15.0"]

@@ -12,6 +12,13 @@ default-run = "qmai"
 name = "qmai"
 path = "src/main.rs"
 
+[lib]
+name = "qmai"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -60,10 +67,20 @@ md-5 = "0.10"
 notify = "8"
 walkdir = "2"
 tauri-plugin-single-instance = "2"
+url = "2"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
 keepawake = "0.6"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+
+[patch.crates-io]
+# LanceDB enables reqwest's gzip feature globally through Cargo feature
+# unification. On iOS, some OpenAI-compatible gateways terminate compressed
+# SSE bodies with an invalid/truncated gzip trailer, causing every AI stage to
+# finish its output and then fail with `error decoding response body`.
+tauri-plugin-http = { path = "vendor/tauri-plugin-http" }
 
 [profile.release]
 codegen-units = 1

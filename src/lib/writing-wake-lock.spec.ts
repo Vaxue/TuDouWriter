@@ -5,9 +5,10 @@ import {
   type WritingWakeLockBindings,
 } from "./writing-wake-lock"
 
-function bindings(invoke: WritingWakeLockBindings["invoke"], tauri = true) {
+function bindings(invoke: WritingWakeLockBindings["invoke"], tauri = true, ios = false) {
   return {
     isTauri: () => tauri,
+    isIOS: () => ios,
     invoke,
     warn: vi.fn(),
   } satisfies WritingWakeLockBindings
@@ -102,6 +103,13 @@ describe("withWritingWakeLock", () => {
 
     await expect(withWritingWakeLock(true, async () => "browser", bindings(invoke, false))).resolves.toBe("browser")
     await expect(withWritingWakeLock(false, async () => "disabled", bindings(invoke))).resolves.toBe("disabled")
+    expect(invoke).not.toHaveBeenCalled()
+  })
+
+  it("skips the desktop wake-lock IPC on iOS", async () => {
+    const invoke = vi.fn()
+
+    await expect(withWritingWakeLock(true, async () => "ios", bindings(invoke, true, true))).resolves.toBe("ios")
     expect(invoke).not.toHaveBeenCalled()
   })
 })
