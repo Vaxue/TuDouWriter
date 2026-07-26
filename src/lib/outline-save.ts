@@ -126,6 +126,26 @@ function convertAttributeLines(lines: string[]): string[] {
   })
 }
 
+const OUTLINE_START_KEYWORDS = /^(第[一二三四五六七八九十百千\d]+[章卷节部编]|[总卷章节分卷分章]+[纲要]|章纲|卷纲|总纲|大纲|细纲|故事背景|世界观|核心设定|主要人物|核心主角|人物设定|角色设定|势力分布|修炼体系|能力体系|金手指|伏笔|背景设定)/
+
+function stripPrefaceText(content: string): string {
+  const lines = content.split(/\r?\n/)
+  let startIdx = 0
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
+    if (!trimmed) continue
+    if (/^#{1,6}\s/.test(trimmed)) {
+      startIdx = i
+      break
+    }
+    if (OUTLINE_START_KEYWORDS.test(trimmed)) {
+      startIdx = i
+      break
+    }
+  }
+  return lines.slice(startIdx).join("\n")
+}
+
 export function normalizeOutlineMarkdown(content: string): string {
   let result = content
     .replace(/```(?:markdown|md)\s*\r?\n([\s\S]*?)\r?\n```/gi, (_, inner: string) => inner.trim())
@@ -135,6 +155,8 @@ export function normalizeOutlineMarkdown(content: string): string {
     .replace(/^\\(\d+\.\s)/gm, "$1")
     .replace(/\\([*_`[\]])/g, "$1")
 
+  result = stripPrefaceText(result)
+
   const lines = result.split(/\r?\n/)
   const withHeadings = convertChineseNumberedHeadings(lines)
   const withAttributes = convertAttributeLines(withHeadings)
@@ -142,22 +164,167 @@ export function normalizeOutlineMarkdown(content: string): string {
   return withAttributes.join("\n")
 }
 
-function extractOutlineTitle(content: string): string {
-  const lines = content.split("\n").map((line) => line.trim()).filter(Boolean)
-  for (const line of lines.slice(0, 8)) {
-    const headingMatch = line.match(/^#+\s+(.+)/)
-    if (headingMatch) return headingMatch[1].trim()
-    if (
-      line.length > 2 &&
-      line.length < 40 &&
-      !line.startsWith("-") &&
-      !line.startsWith("*") &&
-      !line.includes(":")
-    ) {
-      return line
+function detectOutlineContentType(content: string): "chapter-outline" | "character" | "volume-outline" | "setting" | "foreshadowing" | "organization" | "outline" {
+  const text = content.slice(0, 2000)
+  if (/第\s*\d{1,4}\s*章/.test(text)) return "chapter-outline"
+  if (/第\s*(?:\d+|[一二三四五六七八九十百千万]+)\s*卷/.test(text)) return "volume-outline"
+  if (/人物小传|角色小传|人物设定|角色设定/.test(text) && /姓名|身份|性格|外貌/.test(text)) return "character"
+  if (/伏笔|线索|回收/.test(text)) return "foreshadowing"
+  if (/组织|势力|阵营|门派|家族/.test(text)) return "organization"
+  if (/世界观|修炼体系|能力体系|金手指|核心设定|主要设定/.test(text)) return "setting"
+  return "outline"
+}
+
+function extractChapterOutlineTitle(content: string): string | null {
+  const chapterMatch = content.match(/第\s*(\d{1,4}|[一二三四五六七八九十百千万]+)\s*章\s*([^\n#：:，,。.]*)/)
+  if (chapterMatch) {
+    const chapterNum = chapterMatch[1]
+    const chapterTitle = chapterMatch[2]?.trim()
+    if (chapterTitle) {
+      return `第${chapterNum}章 ${chapterTitle}`
+    }
+    return `第${chapterNum}章`
+  }
+  return null
+}
+
+function extractCharacterTitle(content: string, lines: string[]): string | null {
+  const nameMatch = content.match(/(?:姓名|名字|角色名|人物名)[：:]\s*([^\n，,。.；;]+)/)
+  if (nameMatch && nameMatch[1].trim()) {
+    return nameMatch[1].trim()
+  }
+  for (const line of lines.slice(0, 10)) {
+    const trimmed = line.trim()
+    const headingMatch = trimmed.match(/^#{1,3}\s+(.+)/)
+    const text = headingMatch ? headingMatch[1].trim() : trimmed
+    if (!text || text.length > 20) continue
+    if (/[：:]/.test(text)) {
+      const parts = text.split(/[：:]/)
+      if (parts[0].length <= 4 && /姓名|名字|角色|人物/.test(parts[0]) && parts[1]?.trim()) {
+        return parts[1].trim()
+      }
+    }
+    if (/^(男主|女主|男配|女配|反派|主角|配角)/.test(text) && text.length <= 15) {
+      return text
+    }
+    if (/^[\u4e00-\u9fa5]{2,4}$/.test(text) && !/的|与|和|之|是|在|有|为/.test(text)) {
+      return text
     }
   }
-  return `${DEFAULT_TITLE_PREFIX}-${new Date().toISOString().slice(0, 10)}`
+  return null
+}
+
+function extractVolumeOutlineTitle(content: string): string | null {
+  const volumeMatch = content.match(/第\s*(\d+|[一二三四五六七八九十百千万]+)\s*卷\s*([^\n#：:，,。.]*)/)
+  if (volumeMatch) {
+    const volumeNum = volumeMatch[1]
+    const volumeTitle = volumeMatch[2]?.trim()
+    if (volumeTitle) {
+      return `第${volumeNum}卷 ${volumeTitle}`
+    }
+    return `第${volumeNum}卷`
+  }
+  return null
+}
+
+function extractGeneralOutlineTitle(content: string, lines: string[]): string | null {
+  const workNameMatch = content.match(/(?:作品名|书名|小说名|作品名称)[：:]\s*([^\n，,。.；;]+)/)
+  if (workNameMatch && workNameMatch[1].trim()) {
+    return workNameMatch[1].trim()
+  }
+  for (const line of lines.slice(0, 5)) {
+    const trimmed = line.trim()
+    const h1Match = trimmed.match(/^#\s+(.+)/)
+    if (h1Match) {
+      const title = h1Match[1].trim()
+      if (title.length >= 2 && title.length <= 30) {
+        return title
+      }
+    }
+  }
+  for (const line of lines.slice(0, 10)) {
+    const trimmed = line.trim()
+    const h2Match = trimmed.match(/^##\s+(.+)/)
+    if (h2Match) {
+      const title = h2Match[1].trim()
+      if (/总纲|大纲|全书大纲|故事大纲|整体大纲/.test(title)) {
+        continue
+      }
+      if (title.length >= 2 && title.length <= 25) {
+        return title
+      }
+    }
+  }
+  return null
+}
+
+function extractOutlineTitle(content: string): string {
+  const normalized = content.trim()
+  if (!normalized) return `${DEFAULT_TITLE_PREFIX}-${new Date().toISOString().slice(0, 10)}`
+
+  const lines = normalized.split("\n").map((line) => line.trim()).filter(Boolean)
+  if (lines.length === 0) return `${DEFAULT_TITLE_PREFIX}-${new Date().toISOString().slice(0, 10)}`
+
+  for (const line of lines.slice(0, 15)) {
+    const h1Match = line.match(/^#\s+(.+)/)
+    if (h1Match) {
+      const title = h1Match[1].trim()
+      if (title && title.length >= 1 && title.length <= 50) {
+        return title
+      }
+    }
+  }
+
+  const contentType = detectOutlineContentType(normalized)
+
+  let extracted: string | null = null
+  switch (contentType) {
+    case "chapter-outline":
+      extracted = extractChapterOutlineTitle(normalized)
+      break
+    case "character":
+      extracted = extractCharacterTitle(normalized, lines)
+      break
+    case "volume-outline":
+      extracted = extractVolumeOutlineTitle(normalized)
+      break
+    case "outline":
+    case "setting":
+    case "foreshadowing":
+    case "organization":
+    default:
+      extracted = extractGeneralOutlineTitle(normalized, lines)
+      break
+  }
+
+  if (extracted) return extracted
+
+  for (const line of lines.slice(0, 10)) {
+    const trimmed = line.trim()
+    const headingMatch = trimmed.match(/^#{1,6}\s+(.+)/)
+    const text = headingMatch ? headingMatch[1].trim() : trimmed
+    if (
+      text.length >= 2 &&
+      text.length <= 30 &&
+      !/^[-*+]/.test(text) &&
+      !/^[：:]/.test(text) &&
+      !/[，。；？！、]$/.test(text)
+    ) {
+      return text
+    }
+  }
+
+  const typeNames: Record<string, string> = {
+    "chapter-outline": "章纲",
+    "volume-outline": "卷纲",
+    "character": "人物设定",
+    "setting": "设定",
+    "foreshadowing": "伏笔",
+    "organization": "组织势力",
+    "outline": "大纲",
+  }
+  const typeLabel = typeNames[contentType] || "大纲"
+  return `${DEFAULT_TITLE_PREFIX}-${typeLabel}-${new Date().toISOString().slice(0, 10)}`
 }
 
 function sanitizeOutlineTitle(title: string): string {

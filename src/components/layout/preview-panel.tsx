@@ -2027,13 +2027,14 @@ export function PreviewPanel() {
              currentChapterId={currentReviewChapterId}
              pending={deAiDraftSaving}
             onSelectChapter={(id) => useDeAiTaskStore.getState().setReviewChapter(project.path, id)}
-             onConfirm={async (_taskId, chapterId) => {
+             onConfirm={async (_taskId, chapterId, candidateContent) => {
               const task = readyTasks.find((t) => t.id === chapterId)
               if (!task) return
               try {
                 const previousContent = await readFile(task.chapterPath)
                 await createHistoryVersion(task.chapterPath, previousContent, "de-ai")
-                await applyDeAiBatchChapter(task.chapterPath, task.candidateContent)
+                await applyDeAiBatchChapter(task.chapterPath, candidateContent)
+                useDeAiTaskStore.getState().updateTask(chapterId, { candidateContent })
                 useDeAiTaskStore.getState().confirmTask(chapterId)
                 useDeAiTaskStore.getState().closeReview(project.path)
                 offerAiUndo(task.chapterPath, previousContent)
@@ -2042,10 +2043,10 @@ export function PreviewPanel() {
                 toast.error(formatUserFacingError(err, "file"))
                }
              }}
-             onSaveDraft={async (_taskId, chapterId) => {
+             onSaveDraft={async (_taskId, chapterId, candidateContent) => {
                const task = readyTasks.find((item) => item.id === chapterId)
                if (!task) return
-               await handleDeAiSaveDraft(task.chapterPath, task.candidateContent)
+               await handleDeAiSaveDraft(task.chapterPath, candidateContent)
              }}
              onRegenerate={async (_taskId, chapterId) => {
               const task = readyTasks.find((t) => t.id === chapterId)
@@ -2188,6 +2189,8 @@ export function PreviewPanel() {
         candidateLabel={selectionTransformAction === "polish" ? "润色结果" : selectionTransformAction === "rewrite" ? "改写结果" : "去AI味结果"}
         sourceContent={selectionTransformSourceContent}
         candidateContent={selectionTransformCandidateContent}
+        comparisonMode={selectionTransformAction === "de-ai"}
+        onCandidateContentChange={selectionTransformAction === "de-ai" ? setSelectionTransformCandidateContent : undefined}
         applyLabel="替换选中文本"
         onApply={handleApplySelectionTransform}
         onClose={handleCloseSelectionTransform}

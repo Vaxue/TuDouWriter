@@ -53,8 +53,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        CFBundleShortVersionString: 3.0.0
-        CFBundleVersion: "3.0.0"
+        CFBundleShortVersionString: 3.0.1
+        CFBundleVersion: "3.0.1"
     entitlements:
       path: qmai_iOS/qmai_iOS.entitlements
     scheme:
