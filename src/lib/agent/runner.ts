@@ -44,6 +44,24 @@ function withToolTimeout<T>(operation: Promise<T>, timeoutMs: number | undefined
   ])
 }
 
+const AUXILIARY_IO_TIMEOUT_MS = 1200
+
+async function runAuxiliaryIo(operation: Promise<void>): Promise<void> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      operation,
+      new Promise<void>((resolve) => {
+        timeoutId = setTimeout(resolve, AUXILIARY_IO_TIMEOUT_MS)
+      }),
+    ])
+  } catch {
+    // 断点持久化属于辅助能力，任何失败都不能阻止模型请求或工具链继续。
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId)
+  }
+}
+
 export class AgentRunner {
   async run(
     config: AgentConfig,
@@ -77,20 +95,12 @@ export class AgentRunner {
 
     const persistTaskBreakpoint = async () => {
       if (!projectPath || !taskBreakpoint) return
-      try {
-        await saveTaskBreakpoint(projectPath, taskBreakpoint)
-      } catch {
-        // 断点保存失败不应中断当前 AI 会话
-      }
+      await runAuxiliaryIo(saveTaskBreakpoint(projectPath, taskBreakpoint))
     }
 
     const clearPersistedBreakpoint = async () => {
       if (!projectPath) return
-      try {
-        await clearTaskBreakpoint(projectPath)
-      } catch {
-        // clearTaskBreakpoint 内部已吞掉错误，这里保持双保险
-      }
+      await runAuxiliaryIo(clearTaskBreakpoint(projectPath))
     }
 
     if (taskBreakpoint) {

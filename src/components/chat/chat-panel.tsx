@@ -173,6 +173,23 @@ const aiWorkflowModeOptions: Array<{
   },
 ]
 const currentModelNotSupportMsg = "当前模型不支持工具调用，已切换为普通对话模式"
+const PRE_REQUEST_AUXILIARY_TIMEOUT_MS = 1200
+
+async function withPreRequestFallback<T>(operation: Promise<T>, fallback: T): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<T>((resolve) => {
+        timeoutId = setTimeout(() => resolve(fallback), PRE_REQUEST_AUXILIARY_TIMEOUT_MS)
+      }),
+    ])
+  } catch {
+    return fallback
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId)
+  }
+}
 void rawTaskRoute
 void shouldRunNovelPrePluginChain
 void taskRoute
@@ -1649,7 +1666,10 @@ export function ChatPanel() {
       const {
         skill: effectiveDeAiSkill,
         warning: deAiSkillWarning,
-      } = await loadEffectiveDeAiSkillSafely(project.path, activeConv?.selectedDeAiSkillId)
+      } = await withPreRequestFallback(
+        loadEffectiveDeAiSkillSafely(project.path, activeConv?.selectedDeAiSkillId),
+        { skill: null, warning: "" },
+      )
       if (deAiSkillWarning) {
         setDeAiSkillWarningMessage(deAiSkillWarning)
       }
@@ -1750,6 +1770,18 @@ export function ChatPanel() {
           intent: effectiveTaskRoute?.intent,
           planExecuteActive,
         })
+        const requestStartedAt = Date.now()
+        updateAgentAssistantMessage(assistantMessage.id, (message) => ({
+          ...message,
+          agentStages: applyAgentActivityEvent(message.agentStages, createAgentActivityEvent({
+            id: `chat_model_request:${assistantMessage.id}:${requestStartedAt}`,
+            stageId: "generate_draft",
+            kind: "stage_started",
+            title: "生成章节草稿",
+            content: "能力选择已完成，正在连接模型并生成正文。",
+            timestamp: requestStartedAt,
+          })),
+        }))
         const record = await withWritingWakeLock(keepAwake, () => runAiChatSession({
           userMessage: plainText,
           projectPath,
