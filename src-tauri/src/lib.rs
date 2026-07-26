@@ -1,6 +1,7 @@
 mod commands;
 mod panic_guard;
 mod proxy;
+mod tls;
 mod types;
 
 #[tauri::command]
@@ -12,6 +13,7 @@ fn set_proxy_env(config: proxy::ProxyConfig) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    tls::install_crypto_provider();
     let mut builder = tauri::Builder::default();
 
     #[cfg(not(target_os = "ios"))]

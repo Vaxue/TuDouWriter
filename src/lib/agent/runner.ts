@@ -44,24 +44,6 @@ function withToolTimeout<T>(operation: Promise<T>, timeoutMs: number | undefined
   ])
 }
 
-const AUXILIARY_IO_TIMEOUT_MS = 1200
-
-async function runAuxiliaryIo(operation: Promise<void>): Promise<void> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined
-  try {
-    await Promise.race([
-      operation,
-      new Promise<void>((resolve) => {
-        timeoutId = setTimeout(resolve, AUXILIARY_IO_TIMEOUT_MS)
-      }),
-    ])
-  } catch {
-    // 断点持久化属于辅助能力，任何失败都不能阻止模型请求或工具链继续。
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId)
-  }
-}
-
 export class AgentRunner {
   async run(
     config: AgentConfig,
@@ -95,12 +77,12 @@ export class AgentRunner {
 
     const persistTaskBreakpoint = async () => {
       if (!projectPath || !taskBreakpoint) return
-      await runAuxiliaryIo(saveTaskBreakpoint(projectPath, taskBreakpoint))
+      await saveTaskBreakpoint(projectPath, taskBreakpoint)
     }
 
     const clearPersistedBreakpoint = async () => {
       if (!projectPath) return
-      await runAuxiliaryIo(clearTaskBreakpoint(projectPath))
+      await clearTaskBreakpoint(projectPath)
     }
 
     if (taskBreakpoint) {

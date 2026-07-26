@@ -68,6 +68,7 @@ notify = "8"
 walkdir = "2"
 tauri-plugin-single-instance = "2"
 url = "2"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 keepawake = "0.6"

@@ -173,23 +173,6 @@ const aiWorkflowModeOptions: Array<{
   },
 ]
 const currentModelNotSupportMsg = "当前模型不支持工具调用，已切换为普通对话模式"
-const PRE_REQUEST_AUXILIARY_TIMEOUT_MS = 1200
-
-async function withPreRequestFallback<T>(operation: Promise<T>, fallback: T): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      operation,
-      new Promise<T>((resolve) => {
-        timeoutId = setTimeout(() => resolve(fallback), PRE_REQUEST_AUXILIARY_TIMEOUT_MS)
-      }),
-    ])
-  } catch {
-    return fallback
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId)
-  }
-}
 void rawTaskRoute
 void shouldRunNovelPrePluginChain
 void taskRoute
@@ -1666,10 +1649,7 @@ export function ChatPanel() {
       const {
         skill: effectiveDeAiSkill,
         warning: deAiSkillWarning,
-      } = await withPreRequestFallback(
-        loadEffectiveDeAiSkillSafely(project.path, activeConv?.selectedDeAiSkillId),
-        { skill: null, warning: "" },
-      )
+      } = await loadEffectiveDeAiSkillSafely(project.path, activeConv?.selectedDeAiSkillId)
       if (deAiSkillWarning) {
         setDeAiSkillWarningMessage(deAiSkillWarning)
       }

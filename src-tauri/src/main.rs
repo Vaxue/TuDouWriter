@@ -3,6 +3,7 @@
 mod commands;
 mod panic_guard;
 mod proxy;
+mod tls;
 mod types;
 
 #[tauri::command]
@@ -24,6 +25,7 @@ fn log_error(message: String, stack: String, component_stack: String) {
 }
 
 fn main() {
+    tls::install_crypto_provider();
     let mut builder = tauri::Builder::default();
 
     #[cfg(not(target_os = "ios"))]

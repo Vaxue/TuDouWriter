@@ -18,7 +18,6 @@
  */
 
 let pluginFetchPromise: Promise<typeof globalThis.fetch> | null = null
-const HTTP_PLUGIN_LOAD_TIMEOUT_MS = 1500
 
 /**
  * True when running outside a browser / webview (vitest, SSR, any
@@ -47,14 +46,9 @@ export function getHttpFetch(): Promise<typeof globalThis.fetch> {
       // Bind so `this === globalThis` — Node's fetch requires it.
       pluginFetchPromise = Promise.resolve(globalThis.fetch.bind(globalThis))
     } else {
-      const fallback = globalThis.fetch.bind(globalThis)
-      pluginFetchPromise = Promise.race([
-        import("@tauri-apps/plugin-http")
-          .then((m) => m.fetch as unknown as typeof globalThis.fetch),
-        new Promise<typeof globalThis.fetch>((resolve) => {
-          setTimeout(() => resolve(fallback), HTTP_PLUGIN_LOAD_TIMEOUT_MS)
-        }),
-      ]).catch(() => fallback)
+      pluginFetchPromise = import("@tauri-apps/plugin-http")
+        .then((m) => m.fetch as unknown as typeof globalThis.fetch)
+        .catch(() => globalThis.fetch.bind(globalThis))
     }
   }
   return pluginFetchPromise
